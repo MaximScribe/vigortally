@@ -141,6 +141,50 @@ describe('recipes', () => {
     expect(cleared.body.nutritionPerServing.kcal).toBe(350);
   });
 
+  test('description and times: stored, defaulted, validated, kept when left out', async () => {
+    const r = await recipe({
+      ingredients: [],
+      description: 'Okinawan comfort food',
+      prepMinutes: 10,
+      cookMinutes: 20,
+      totalMinutes: 30,
+    });
+    expect(r).toMatchObject({
+      description: 'Okinawan comfort food',
+      prepMinutes: 10,
+      cookMinutes: 20,
+      totalMinutes: 30,
+    });
+    const plain = await recipe({ ingredients: [] });
+    expect(plain).toMatchObject({
+      description: '',
+      prepMinutes: null,
+      cookMinutes: null,
+      totalMinutes: null,
+      nutritionOverride: null,
+    });
+
+    const kept = await client.put<Recipe>(`/api/recipes/${r.id}`, {
+      id: r.id,
+      name: 'Taco rice',
+      servings: 2,
+      ingredients: [],
+    });
+    expect(kept.body).toMatchObject({ description: 'Okinawan comfort food', totalMinutes: 30 });
+
+    const id = randomUUID();
+    const base = { id, name: 'X', servings: 1, ingredients: [] };
+    expect((await client.put(`/api/recipes/${id}`, { ...base, prepMinutes: 2881 })).status).toBe(
+      400,
+    );
+    expect((await client.put(`/api/recipes/${id}`, { ...base, cookMinutes: 1.5 })).status).toBe(
+      400,
+    );
+    expect(
+      (await client.put(`/api/recipes/${id}`, { ...base, description: 'x'.repeat(2001) })).status,
+    ).toBe(400);
+  });
+
   test('imports a draft from a URL without saving it', async () => {
     const res = await client.post<RecipeInput>('/api/recipes/import', {
       url: 'https://recipes.example.com/chili',

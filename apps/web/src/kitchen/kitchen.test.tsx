@@ -1,5 +1,5 @@
 import { addDays, today } from '@vigortally/core';
-import type { Food, PurchaseInput, RecipeInput, ShoppingList } from '@vigortally/schema';
+import type { Food, PurchaseInput, Recipe, RecipeInput, ShoppingList } from '@vigortally/schema';
 import { screen, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { FakeServer } from '../test/fakeServer';
@@ -106,4 +106,59 @@ test('creates a recipe with a linked ingredient and a live nutrition preview', a
     servings: 2,
     ingredients: [{ foodId: rice.id, text: 'Rice', grams: 200 }],
   });
+});
+
+test('editing an imported recipe keeps its amounts, stated nutrition and times', async () => {
+  const { server, saved } = kitchenServer();
+  const recipeId = '00000000-0000-4000-8000-000000000d02';
+  const unitId = '00000000-0000-4000-8000-000000000e01';
+  const imported: Recipe = {
+    id: recipeId,
+    name: 'Taco rice',
+    servings: 2,
+    ingredients: [
+      {
+        foodId: rice.id,
+        text: '1 cup rice',
+        grams: null,
+        quantity: 1,
+        unitId,
+        resolvedGrams: 180,
+      },
+    ],
+    instructions: '',
+    tags: ['Mealprep'],
+    sourceUrl: null,
+    nutritionOverride: { kcal: 620, protein: 42, carbs: 60, fat: 21 },
+    description: 'Okinawan comfort food',
+    prepMinutes: 10,
+    cookMinutes: 20,
+    totalMinutes: 30,
+    nutritionPerServing: { kcal: 620, protein: 42, carbs: 60, fat: 21 },
+    nutritionComplete: true,
+  };
+  server.on('GET', '/recipes/:id', () => imported);
+  const { user } = renderApp(`/kitchen/recipes/${recipeId}`, server);
+
+  expect(await screen.findByLabelText('Description')).toHaveValue('Okinawan comfort food');
+  expect(screen.getByLabelText('Total')).toHaveValue('30');
+  expect(screen.getByLabelText('Nutrition per serving')).toHaveTextContent('620');
+  expect(screen.getByText(/as stated by the recipe/)).toBeVisible();
+  expect(screen.getByLabelText('Amount')).toHaveAttribute('placeholder', '≈ 180');
+
+  await user.clear(screen.getByLabelText('Cook'));
+  await user.type(screen.getByLabelText('Cook'), '25');
+  await user.click(screen.getByRole('button', { name: 'Save recipe' }));
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Nutrition' })).toBeVisible();
+  expect(saved[0]).toMatchObject({
+    description: 'Okinawan comfort food',
+    prepMinutes: 10,
+    cookMinutes: 25,
+    totalMinutes: 30,
+    ingredients: [{ foodId: rice.id, text: '1 cup rice', grams: null, quantity: 1, unitId }],
+  });
+  expect(saved[0]!.ingredients[0]).not.toHaveProperty('resolvedGrams');
+  // Not sent, so the server keeps the stored value.
+  expect(saved[0]).not.toHaveProperty('nutritionOverride');
 });

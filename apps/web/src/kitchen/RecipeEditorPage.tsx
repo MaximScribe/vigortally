@@ -58,6 +58,17 @@ interface Draft {
   instructions: string;
   tags: string;
   sourceUrl: string | null;
+  description: string;
+  prepMinutes: string;
+  cookMinutes: string;
+  totalMinutes: string;
+}
+
+const minutesText = (value: number | null | undefined) => (value == null ? '' : String(value));
+/** Whole minutes from a field; empty or invalid is null. */
+function parseMinutes(text: string): number | null {
+  const n = Number(text);
+  return text.trim() === '' || !Number.isInteger(n) || n < 0 ? null : Math.min(n, 2880);
 }
 
 function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
@@ -80,6 +91,10 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
     instructions: initial.instructions ?? '',
     tags: (initial.tags ?? []).join(', '),
     sourceUrl: initial.sourceUrl ?? null,
+    description: initial.description ?? '',
+    prepMinutes: minutesText(initial.prepMinutes),
+    cookMinutes: minutesText(initial.cookMinutes),
+    totalMinutes: minutesText(initial.totalMinutes),
   });
   const [linking, setLinking] = useState<number | null>(null);
   const foodList = useQuery({ queryKey: ['foods', ''], queryFn: () => api.foods.search('', 100) });
@@ -135,6 +150,38 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
           value={draft.tags}
           onChange={(e) => setDraft((d) => ({ ...d, tags: e.target.value }))}
         />
+      </div>
+
+      <div className="vt-field">
+        <label className="vt-field__label" htmlFor="recipe-description">
+          Description
+        </label>
+        <textarea
+          id="recipe-description"
+          className="vt-input"
+          rows={2}
+          maxLength={2000}
+          value={draft.description}
+          onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+        />
+      </div>
+      <div className="vt-row">
+        {(
+          [
+            ['prepMinutes', 'Prep'],
+            ['cookMinutes', 'Cook'],
+            ['totalMinutes', 'Total'],
+          ] as const
+        ).map(([key, label]) => (
+          <TextField
+            key={key}
+            label={label}
+            inputMode="numeric"
+            suffix="min"
+            value={draft[key]}
+            onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value.replace(/D/g, '') }))}
+          />
+        ))}
       </div>
 
       <Section label="Per serving">
@@ -289,6 +336,10 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
                 .map((t) => t.trim())
                 .filter(Boolean),
               sourceUrl: draft.sourceUrl,
+              description: draft.description.trim(),
+              prepMinutes: parseMinutes(draft.prepMinutes),
+              cookMinutes: parseMinutes(draft.cookMinutes),
+              totalMinutes: parseMinutes(draft.totalMinutes),
             })
           }
         >

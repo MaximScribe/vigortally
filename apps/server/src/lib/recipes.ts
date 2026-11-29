@@ -37,6 +37,10 @@ export async function withNutrition(
       tags: row.tags,
       sourceUrl: row.sourceUrl,
       nutritionOverride: row.nutritionOverride,
+      description: row.description,
+      prepMinutes: row.prepMinutes,
+      cookMinutes: row.cookMinutes,
+      totalMinutes: row.totalMinutes,
       // A stated value wins: the recipe's nutrition is then known, whatever is linked.
       nutritionPerServing: row.nutritionOverride ?? nutrition.perServing,
       nutritionComplete: row.nutritionOverride != null || nutrition.complete,
@@ -70,12 +74,23 @@ export function recipeColumns(input: ParsedRecipe) {
   };
   const optional = {
     nutritionOverride: input.nutritionOverride,
+    description: input.description,
+    prepMinutes: input.prepMinutes,
+    cookMinutes: input.cookMinutes,
+    totalMinutes: input.totalMinutes,
   };
   const given = Object.fromEntries(
     Object.entries(optional).filter(([, value]) => value !== undefined),
   ) as Partial<{ [K in keyof typeof optional]: Exclude<(typeof optional)[K], undefined> }>;
   return {
-    insert: { ...always, nutritionOverride: input.nutritionOverride ?? null },
+    insert: {
+      ...always,
+      nutritionOverride: input.nutritionOverride ?? null,
+      description: input.description ?? '',
+      prepMinutes: input.prepMinutes ?? null,
+      cookMinutes: input.cookMinutes ?? null,
+      totalMinutes: input.totalMinutes ?? null,
+    },
     update: { ...always, ...given },
   };
 }

@@ -36,6 +36,9 @@ export type UnitInput = z.input<typeof unitInput>;
 export const unit = unitInput;
 export type Unit = z.infer<typeof unit>;
 
+/** Up to two days. */
+const minutes = z.number().int().min(0).max(2880);
+
 export const recipeInput = z.object({
   id,
   name: z.string().trim().min(1).max(120),
@@ -50,12 +53,21 @@ export const recipeInput = z.object({
    * Left out, the stored value stays as it is.
    */
   nutritionOverride: nutrients.nullable().optional(),
+  // Metadata. Optional and without defaults: left out, the stored values stay.
+  description: z.string().trim().max(2000).optional(),
+  prepMinutes: minutes.nullable().optional(),
+  cookMinutes: minutes.nullable().optional(),
+  totalMinutes: minutes.nullable().optional(),
 });
 export type RecipeInput = z.input<typeof recipeInput>;
 
 export const recipe = recipeInput.extend({
   ingredients: z.array(recipeIngredient),
   nutritionOverride: nutrients.nullable(),
+  description: z.string(),
+  prepMinutes: minutes.nullable(),
+  cookMinutes: minutes.nullable(),
+  totalMinutes: minutes.nullable(),
   /** Per serving: the override if set, else from linked ingredients. */
   nutritionPerServing: nutrients,
   /** False when some ingredients are not linked to a food or have no amount (and no override). */

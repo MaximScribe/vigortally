@@ -98,6 +98,13 @@ export function KitchenPanel() {
   );
 }
 
+/** Total time, or prep plus cook when only those are known. */
+function totalTime(recipe: Recipe): number | null {
+  if (recipe.totalMinutes != null) return recipe.totalMinutes;
+  if (recipe.prepMinutes == null && recipe.cookMinutes == null) return null;
+  return (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
+}
+
 function useInvalidateKitchen() {
   const queryClient = useQueryClient();
   return () =>
@@ -309,6 +316,7 @@ function RecipesTab() {
                 <span className="vt-list__sub">
                   {formatNumber(recipe.nutritionPerServing.kcal, 0)} kcal per serving
                   {!recipe.nutritionComplete && ' (incomplete)'}
+                  {totalTime(recipe) != null && ` · ${totalTime(recipe)} min`}
                   {recipe.tags.length > 0 && ` · ${recipe.tags.slice(0, 3).join(', ')}`}
                 </span>
               </span>

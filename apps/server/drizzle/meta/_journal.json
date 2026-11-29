@@ -71,6 +71,13 @@
       "when": 1795985446547,
       "tag": "0009_recipe_nutrition",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795985840456,
+      "tag": "0010_recipe_metadata",
+      "breakpoints": true
     }
   ]
 }
