@@ -1,5 +1,5 @@
 import { nutrientsForGrams } from '@vigortally/core';
-import type { Food, Meal, Nutrients } from '@vigortally/schema';
+import type { Food, Meal, Nutrients, PlanMeal } from '@vigortally/schema';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApi } from '../api/ApiProvider';
@@ -14,6 +14,15 @@ export const mealLabels: Record<Meal, string> = {
   lunch: 'Lunch',
   dinner: 'Dinner',
   snack: 'Snacks',
+};
+
+/** Meal plan slots: the diary meals plus side dishes, drinks and desserts. */
+export const planMealLabels: Record<PlanMeal, string> = {
+  ...mealLabels,
+  snack: 'Snack',
+  side: 'Side',
+  drink: 'Drink',
+  dessert: 'Dessert',
 };
 
 type Mode = 'search' | 'barcode' | 'quick' | 'new';

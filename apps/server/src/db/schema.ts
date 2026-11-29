@@ -23,6 +23,7 @@ import {
 import type {
   ActivityField,
   Ingredient,
+  Meal,
   Nutrients,
   Profile,
   Serving,
@@ -184,7 +185,16 @@ export const workouts = pgTable(
 
 // ---- nutrition -----------------------------------------------------------------------
 
-export const mealEnum = pgEnum('meal', ['breakfast', 'lunch', 'dinner', 'snack']);
+/** Diary meals plus the plan-only slots; the diary column is typed to the first four. */
+export const mealEnum = pgEnum('meal', [
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snack',
+  'side',
+  'drink',
+  'dessert',
+]);
 
 /** Foods are shared within a household. Barcode lookups are cached here too. */
 export const foods = pgTable(
@@ -218,7 +228,7 @@ export const diaryEntries = pgTable(
     id: uuid().primaryKey(),
     userId: ownedBy(),
     date: date({ mode: 'string' }).notNull(),
-    meal: mealEnum().notNull(),
+    meal: mealEnum().notNull().$type<Meal>(),
     foodId: uuid().references(() => foods.id, { onDelete: 'set null' }),
     /** Recipe the entry came from (snapshot kept even if the recipe is deleted). */
     recipeId: uuid(),

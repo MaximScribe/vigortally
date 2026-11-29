@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { id, isoDate } from './common';
-import { meal, nutrients } from './nutrition';
+import { nutrients, planMeal } from './nutrition';
 
 export const ingredient = z.object({
   /** Linked food. Unlinked ingredients still show in the recipe but can't be tracked. */
@@ -97,7 +97,7 @@ export const importRecipeInput = z.object({ url: z.url() });
 export const mealPlanEntryInput = z.object({
   id,
   date: isoDate,
-  meal,
+  meal: planMeal,
   recipeId: id,
   servings: z.number().positive().max(100),
 });
@@ -127,7 +127,7 @@ const mealPlanRuleFields = z.object({
   id,
   /** 1 = Monday … 7 = Sunday. */
   dayOfWeek: z.number().int().min(1).max(7),
-  meal,
+  meal: planMeal,
   /** `filter` picks a matching recipe; `fixed` rotates through `recipeIds` week by week. */
   kind: mealPlanRuleKind.default('filter'),
   tagFilter: tagFilter.prefault({}),
@@ -175,7 +175,7 @@ export const applyRulesResult = z.object({
   /** Slots left alone because they already have an entry. */
   skipped: z.number().int(),
   /** Slots with an active rule but no matching recipe. */
-  unfilled: z.array(z.object({ date: isoDate, meal, ruleId: id })),
+  unfilled: z.array(z.object({ date: isoDate, meal: planMeal, ruleId: id })),
   /** The new entries, grouped by day. */
   days: z.array(z.object({ date: isoDate, entries: z.array(planItem) })),
 });

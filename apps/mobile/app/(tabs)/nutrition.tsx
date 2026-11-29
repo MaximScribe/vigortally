@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { addDays, displayWeight, inputWeightToKg, today } from '@vigortally/core';
-import { meals } from '@vigortally/schema';
+import { diaryMealFor, meals } from '@vigortally/schema';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -8,7 +8,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { MacroRing } from '../../src/charts';
 import { Button, Card, ErrorText, ListRow, Muted, Screen, Section } from '../../src/components';
 import { newId } from '../../src/ids';
-import { mealLabels } from '../../src/labels';
+import { mealLabels, planMealLabels } from '../../src/labels';
 import { useApi, useSession } from '../../src/session';
 import { radius, spacing, text, useColors } from '../../src/theme';
 
@@ -54,7 +54,7 @@ export default function NutritionTab() {
             <ListRow
               key={p.id}
               title={p.recipeName}
-              subtitle={`${mealLabels[p.meal]} · ${p.servings} servings`}
+              subtitle={`${planMealLabels[p.meal]} · ${p.servings} servings`}
               right={
                 <Button
                   title="Log 1"
@@ -65,7 +65,7 @@ export default function NutritionTab() {
                     await write('PUT', `/diary/${id}`, {
                       id,
                       date,
-                      meal: p.meal,
+                      meal: diaryMealFor(p.meal),
                       recipeId: p.recipeId,
                       quantity: { servings: 1 },
                     });

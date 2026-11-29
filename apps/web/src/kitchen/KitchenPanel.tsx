@@ -1,5 +1,11 @@
 import { addDays, today as todayIso } from '@vigortally/core';
-import { meals, type Meal, type MealPlanEntry, type Recipe } from '@vigortally/schema';
+import {
+  diaryMealFor,
+  planMeals,
+  type MealPlanEntry,
+  type PlanMeal,
+  type Recipe,
+} from '@vigortally/schema';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ChefHat, ChevronDown, Plus, Trash2 } from 'lucide-react';
@@ -9,7 +15,7 @@ import { Button, ErrorMessage, SelectField, TextField } from '../components/form
 import { Sheet } from '../components/Sheet';
 import { formatDay, formatNumber } from '../lib/format';
 import { newId } from '../lib/ids';
-import { mealLabels } from '../nutrition/AddFoodSheet';
+import { planMealLabels } from '../nutrition/AddFoodSheet';
 import { setPendingImport } from './pendingImport';
 import { ShoppingTab } from './ShoppingTab';
 import '../components/list.css';
@@ -124,7 +130,7 @@ function TodayTab({ entries }: { entries: MealPlanEntry[] }) {
       api.diary.save({
         id: newId(),
         date: entry.date,
-        meal: entry.meal,
+        meal: diaryMealFor(entry.meal),
         recipeId: entry.recipeId,
         quantity: { servings: 1 },
       }),
@@ -147,7 +153,7 @@ function TodayTab({ entries }: { entries: MealPlanEntry[] }) {
               {entry.recipeName}
             </Link>
             <span className="vt-list__sub">
-              {mealLabels[entry.meal]} · cook {formatNumber(entry.servings)} servings
+              {planMealLabels[entry.meal]} · cook {formatNumber(entry.servings)} servings
             </span>
           </span>
           <Button variant="secondary" busy={log.isPending} onClick={() => log.mutate(entry)}>
@@ -190,7 +196,7 @@ function PlanTab({ entries }: { entries: MealPlanEntry[] }) {
                 <span>
                   {entry.recipeName}{' '}
                   <span className="vt-muted">
-                    · {mealLabels[entry.meal]} · {formatNumber(entry.servings)}×
+                    · {planMealLabels[entry.meal]} · {formatNumber(entry.servings)}×
                   </span>
                 </span>
                 <button
@@ -216,7 +222,7 @@ function PlanMealSheet({ date, onClose }: { date: string; onClose: () => void })
   const invalidate = useInvalidateKitchen();
   const recipes = useQuery({ queryKey: ['recipes'], queryFn: api.recipes.list });
   const [recipeId, setRecipeId] = useState('');
-  const [meal, setMeal] = useState<Meal>('dinner');
+  const [meal, setMeal] = useState<PlanMeal>('dinner');
   const [servings, setServings] = useState('');
   const [repeatWeeks, setRepeatWeeks] = useState('1');
   const recipe = recipes.data?.find((r) => r.id === recipeId);
@@ -259,8 +265,8 @@ function PlanMealSheet({ date, onClose }: { date: string; onClose: () => void })
             <SelectField
               label="Meal"
               value={meal}
-              onChange={(e) => setMeal(e.target.value as Meal)}
-              options={meals.map((m) => ({ value: m, label: mealLabels[m] }))}
+              onChange={(e) => setMeal(e.target.value as PlanMeal)}
+              options={planMeals.map((m) => ({ value: m, label: planMealLabels[m] }))}
             />
             <TextField
               label="Servings to cook"

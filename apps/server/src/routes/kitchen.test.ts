@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { DiaryEntry, Recipe, RecipeInput, ShoppingList } from '@vigortally/schema';
+import type {
+  DiaryEntry,
+  MealPlanEntry,
+  Recipe,
+  RecipeInput,
+  ShoppingList,
+} from '@vigortally/schema';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { gramsFromText, isAllowedUrl, parseRecipeHtml } from '../lib/recipeImport';
 import { createTestApp } from '../test/app';
@@ -292,5 +298,52 @@ describe('shopping list', () => {
     ]);
     await client.delete('/api/shopping-extras');
     expect((await client.get<ShoppingList>('/api/shopping-list')).body.extras).toEqual([]);
+  });
+});
+
+describe('meal slots', () => {
+  test('the plan has side, drink and dessert slots; the diary keeps four meals', async () => {
+    const pudding = await recipe({ name: 'Rice pudding', ingredients: [] });
+    const id = randomUUID();
+    const saved = await client.put<MealPlanEntry>(`/api/meal-plan/${id}`, {
+      id,
+      date: '2026-11-23',
+      meal: 'dessert',
+      recipeId: pudding.id,
+      servings: 2,
+    });
+    expect(saved.status).toBe(200);
+    const plan = await client.get<MealPlanEntry[]>('/api/meal-plan?from=2026-11-23&to=2026-11-23');
+    expect(plan.body).toEqual([expect.objectContaining({ id, meal: 'dessert' })]);
+
+    const ruleId = randomUUID();
+    const rule = await client.put(`/api/meal-plan/rules/${ruleId}`, {
+      id: ruleId,
+      dayOfWeek: 1,
+      meal: 'drink',
+    });
+    expect(rule.status).toBe(200);
+
+    // Logging a planned dessert files it under snacks.
+    const d = randomUUID();
+    const logged = await client.put<DiaryEntry>(`/api/diary/${d}`, {
+      id: d,
+      date: '2026-11-23',
+      meal: 'dessert',
+      recipeId: pudding.id,
+      quantity: { servings: 1 },
+    });
+    expect(logged.status).toBe(200);
+    expect(logged.body.meal).toBe('snack');
+
+    const bad = randomUUID();
+    const res = await client.put(`/api/meal-plan/${bad}`, {
+      id: bad,
+      date: '2026-11-23',
+      meal: 'brunch',
+      recipeId: pudding.id,
+      servings: 1,
+    });
+    expect(res.status).toBe(400);
   });
 });
