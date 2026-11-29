@@ -107,6 +107,17 @@ describe('profile', () => {
     expect((await client.get<{ profile: Profile }>('/api/me')).body.profile.units).toBe('imperial');
   });
 
+  test('a partial update leaves fields it does not mention alone', async () => {
+    const client = await setUpAdmin(ctx.app);
+    await client.patch('/api/me/profile', { shoppingDay: 2, targets: { kcal: 1800 } });
+
+    const res = await client.patch<Profile>('/api/me/profile', { units: 'imperial' });
+    expect(res.body).toMatchObject({ units: 'imperial', shoppingDay: 2, targets: { kcal: 1800 } });
+
+    const targetsOnly = await client.patch<Profile>('/api/me/profile', { targets: { fat: 60 } });
+    expect(targetsOnly.body).toMatchObject({ shoppingDay: 2, targets: { kcal: 1800, fat: 60 } });
+  });
+
   test('password change signs out other sessions', async () => {
     const first = await setUpAdmin(ctx.app);
     const second = new TestClient(ctx.app);
