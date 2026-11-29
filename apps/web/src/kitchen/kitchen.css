@@ -68,6 +68,11 @@
   background: var(--vt-color-surface-raised);
 }
 
+.vt-unresolved summary {
+  cursor: pointer;
+  padding: var(--vt-space-xs) 0;
+}
+
 .vt-check {
   display: grid;
   place-items: center;

@@ -26,6 +26,16 @@ All notable changes to VigorTally are documented here. The format follows
   - VigorTally calculates daily calories, macros and water from the answers and logs the current weight as the first weigh-in.
   - It can be skipped. Accounts that existed before see it once at their next sign-in.
 - **Recalculate targets** in Profile & goals, starting from the stored answers and the latest weigh-in.
+- **Recurring meal-plan rules**:
+  - One rule per weekday and meal. It picks a recipe by tags and categories (the same one on every device) or rotates a fixed list week by week.
+  - `POST /api/meal-plan/apply-rules` fills the free slots of the next 28 days without touching existing entries.
+  - `GET /api/meal-plan/preview` shows the plan with the suggestions, without writing anything.
+- **Ingredient units**: an ingredient can have a quantity and a unit ("1 tbsp") instead of grams. It becomes grams through the food's serving of the same name or the unit's default. Every household starts with the usual units.
+- **Recipes**: nutrition per serving stated directly (wins over the linked ingredients), a description, prep, cook and total time, and categories.
+- **Meal plan**: side, drink and dessert slots, and entries that are just a note ("leftovers"). A planned side, drink or dessert is logged as a snack.
+- **Shopping list**: ingredients it can't count are listed instead of silently left out.
+- **Mealie migration**: `POST /api/import/mealie` imports units, categories, recipes, the meal plan and rules in one call. It can be repeated safely and has a dry run.
+- The data export includes rules, units and categories.
 
 - A `docker/.env.example` for `PUBLIC_URL`, the host port, the time zone and the Postgres password.
 - A step-by-step Docker Compose guide in the README, with update and backup commands.

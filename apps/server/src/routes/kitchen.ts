@@ -3,13 +3,12 @@ import {
   addDays,
   computeShoppingList,
   nextWeekday,
-  recipeNutrition,
+  resolveGrams,
   stockFromEvents,
   today as todayIso,
   type StockEvent,
 } from '@vigortally/core';
 import {
-  id as idSchema,
   importRecipeInput,
   isoDate,
   mealPlanEntryInput,
@@ -17,14 +16,12 @@ import {
   recipeInput,
   shoppingExtraInput,
   type MealPlanEntry,
-  type Recipe,
   type ShoppingList,
 } from '@vigortally/schema';
 import { and, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../context';
-import type { Database } from '../db/client';
 import {
   diaryEntries,
   foods,
@@ -35,51 +32,12 @@ import {
   users,
 } from '../db/schema';
 import { fail, notFound } from '../http/errors';
+import { pathId } from '../http/params';
 import { readBody, readQuery } from '../http/validate';
+import { listPlanEntries, loadFoodData, unknownCategories, unknownUnits } from '../lib/kitchenData';
+import { scaledIngredients, withNutrition, writeRecipe } from '../lib/recipes';
 import { fetchRecipe, isAllowedUrl } from '../lib/recipeImport';
 import type { RecipeResolver } from './nutrition';
-
-type RecipeRow = typeof recipes.$inferSelect;
-
-function pathId(c: Context): string {
-  const result = idSchema.safeParse(c.req.param('id'));
-  if (!result.success) notFound();
-  return result.data;
-}
-
-/** Adds nutrition per serving, using the household's foods. */
-async function withNutrition(db: Database, rows: RecipeRow[]): Promise<Recipe[]> {
-  const foodIds = [
-    ...new Set(rows.flatMap((r) => r.ingredients.map((i) => i.foodId).filter(Boolean))),
-  ] as string[];
-  const foodRows = foodIds.length
-    ? await db
-        .select({ id: foods.id, per100g: foods.per100g })
-        .from(foods)
-        .where(inArray(foods.id, foodIds))
-    : [];
-  const per100g = new Map(foodRows.map((f) => [f.id, f.per100g]));
-  return rows.map((row) => {
-    const nutrition = recipeNutrition(
-      row.ingredients.map((i) => ({
-        per100g: i.foodId ? (per100g.get(i.foodId) ?? null) : null,
-        grams: i.grams,
-      })),
-      row.servings,
-    );
-    return {
-      id: row.id,
-      name: row.name,
-      servings: row.servings,
-      ingredients: row.ingredients,
-      instructions: row.instructions,
-      tags: row.tags,
-      sourceUrl: row.sourceUrl,
-      nutritionPerServing: nutrition.perServing,
-      nutritionComplete: nutrition.complete,
-    };
-  });
-}
 
 /** Lets the diary log recipes by serving. */
 export const resolveRecipe: RecipeResolver = async (db, householdId, recipeId) => {
@@ -88,17 +46,9 @@ export const resolveRecipe: RecipeResolver = async (db, householdId, recipeId) =
     .from(recipes)
     .where(and(eq(recipes.id, recipeId), eq(recipes.householdId, householdId)));
   if (!row) return null;
-  const [recipe] = await withNutrition(db, [row]);
+  const [recipe] = await withNutrition(db, householdId, [row]);
   return { name: recipe!.name, perServing: recipe!.nutritionPerServing };
 };
-
-/** Ingredient amounts for `servings` of a recipe (linked ingredients with grams only). */
-function scaledIngredients(recipe: RecipeRow, servings: number) {
-  const factor = servings / recipe.servings;
-  return recipe.ingredients
-    .filter((i) => i.foodId && i.grams)
-    .map((i) => ({ foodId: i.foodId!, grams: i.grams! * factor }));
-}
 
 export function kitchenRoutes() {
   const app = new Hono<AppEnv>();
@@ -111,7 +61,7 @@ export function kitchenRoutes() {
       .from(recipes)
       .where(eq(recipes.householdId, c.var.user.householdId))
       .orderBy(recipes.name);
-    return c.json(await withNutrition(c.var.db, rows));
+    return c.json(await withNutrition(c.var.db, c.var.user.householdId, rows));
   });
 
   app.get('/recipes/:id', async (c) => {
@@ -121,7 +71,7 @@ export function kitchenRoutes() {
       .from(recipes)
       .where(and(eq(recipes.id, id), eq(recipes.householdId, c.var.user.householdId)));
     if (!row) notFound('Recipe not found');
-    const [recipe] = await withNutrition(c.var.db, [row]);
+    const [recipe] = await withNutrition(c.var.db, c.var.user.householdId, [row]);
     return c.json(recipe);
   });
 
@@ -130,25 +80,24 @@ export function kitchenRoutes() {
     const input = await readBody(c, recipeInput);
     if (input.id !== id) fail(400, 'id_mismatch');
     const householdId = c.var.user.householdId;
-    const fields = {
-      name: input.name,
-      servings: input.servings,
-      ingredients: input.ingredients,
-      instructions: input.instructions,
-      tags: input.tags,
-      sourceUrl: input.sourceUrl,
-    };
-    const [row] = await c.var.db
-      .insert(recipes)
-      .values({ id, householdId, createdBy: c.var.user.id, ...fields })
-      .onConflictDoUpdate({
-        target: recipes.id,
-        set: { ...fields, updatedAt: new Date() },
-        setWhere: eq(recipes.householdId, householdId),
-      })
-      .returning();
+    const unitIds = input.ingredients.flatMap((i) => (i.unitId ? [i.unitId] : []));
+    const missingUnits = await unknownUnits(c.var.db, householdId, unitIds);
+    if (missingUnits.length > 0) {
+      fail(400, 'unknown_unit', `Unit not found: ${missingUnits.join(', ')}`);
+    }
+    const missingCategories = await unknownCategories(
+      c.var.db,
+      householdId,
+      input.categoryIds ?? [],
+    );
+    if (missingCategories.length > 0) {
+      fail(400, 'unknown_category', `Category not found: ${missingCategories.join(', ')}`);
+    }
+    const row = await c.var.db.transaction((tx) =>
+      writeRecipe(tx, householdId, c.var.user.id, input),
+    );
     if (!row) fail(409, 'id_conflict');
-    const [recipe] = await withNutrition(c.var.db, [row]);
+    const [recipe] = await withNutrition(c.var.db, c.var.user.householdId, [row]);
     return c.json(recipe);
   });
 
@@ -189,27 +138,7 @@ export function kitchenRoutes() {
 
   app.get('/meal-plan', async (c) => {
     const q = readQuery(c, z.object({ from: isoDate, to: isoDate }));
-    const rows = await c.var.db
-      .select({ entry: mealPlanEntries, recipeName: recipes.name })
-      .from(mealPlanEntries)
-      .innerJoin(recipes, eq(recipes.id, mealPlanEntries.recipeId))
-      .where(
-        and(
-          eq(mealPlanEntries.householdId, c.var.user.householdId),
-          gte(mealPlanEntries.date, q.from),
-          lte(mealPlanEntries.date, q.to),
-        ),
-      )
-      .orderBy(mealPlanEntries.date, mealPlanEntries.createdAt);
-    const result: MealPlanEntry[] = rows.map(({ entry, recipeName }) => ({
-      id: entry.id,
-      date: entry.date,
-      meal: entry.meal,
-      recipeId: entry.recipeId,
-      servings: entry.servings,
-      recipeName,
-    }));
-    return c.json(result);
+    return c.json(await listPlanEntries(c.var.db, c.var.user.householdId, q.from, q.to));
   });
 
   app.put('/meal-plan/:id', async (c) => {
@@ -217,15 +146,21 @@ export function kitchenRoutes() {
     const input = await readBody(c, mealPlanEntryInput);
     if (input.id !== id) fail(400, 'id_mismatch');
     const householdId = c.var.user.householdId;
-    const [recipe] = await c.var.db
-      .select({ name: recipes.name })
-      .from(recipes)
-      .where(and(eq(recipes.id, input.recipeId), eq(recipes.householdId, householdId)));
-    if (!recipe) fail(400, 'unknown_recipe', 'Recipe not found');
+    const recipeId = input.recipeId ?? null;
+    let recipeName = input.label;
+    if (recipeId) {
+      const [recipe] = await c.var.db
+        .select({ name: recipes.name })
+        .from(recipes)
+        .where(and(eq(recipes.id, recipeId), eq(recipes.householdId, householdId)));
+      if (!recipe) fail(400, 'unknown_recipe', 'Recipe not found');
+      recipeName = recipe.name;
+    }
     const fields = {
       date: input.date,
       meal: input.meal,
-      recipeId: input.recipeId,
+      recipeId,
+      label: input.label,
       servings: input.servings,
     };
     const [row] = await c.var.db
@@ -238,7 +173,7 @@ export function kitchenRoutes() {
       })
       .returning();
     if (!row) fail(409, 'id_conflict');
-    return c.json({ ...input, recipeName: recipe.name } satisfies MealPlanEntry);
+    return c.json({ ...input, recipeId, recipeName } satisfies MealPlanEntry);
   });
 
   app.delete('/meal-plan/:id', async (c) => {
@@ -293,6 +228,11 @@ export function kitchenRoutes() {
         .orderBy(shoppingExtras.createdAt),
     ]);
     const recipesById = new Map(allRecipes.map((r) => [r.id, r]));
+    const { grams: lookup } = await loadFoodData(
+      db,
+      householdId,
+      allRecipes.flatMap((r) => r.ingredients.flatMap((i) => (i.foodId ? [i.foodId] : []))),
+    );
 
     // Stock: purchases minus what the household logged eating, as a running balance.
     const events: StockEvent[] = bought.map((p) => ({
@@ -307,7 +247,7 @@ export function kitchenRoutes() {
       } else if (entry.recipeId) {
         const recipe = recipesById.get(entry.recipeId);
         if (!recipe) continue;
-        for (const i of scaledIngredients(recipe, entry.servings ?? 1)) {
+        for (const i of scaledIngredients(recipe, entry.servings ?? 1, lookup)) {
           events.push({ foodId: i.foodId, grams: -i.grams, at });
         }
       }
@@ -317,12 +257,28 @@ export function kitchenRoutes() {
     const loggedMeals = new Set(
       eaten.filter((e) => e.recipeId).map((e) => `${e.date}|${e.recipeId}`),
     );
-    const plannedMeals = plan
-      .filter((p) => !loggedMeals.has(`${p.date}|${p.recipeId}`))
-      .flatMap((p) => {
-        const recipe = recipesById.get(p.recipeId);
-        return recipe ? [{ date: p.date, ingredients: scaledIngredients(recipe, p.servings) }] : [];
-      });
+    const stillPlanned = plan.filter((p) => !loggedMeals.has(`${p.date}|${p.recipeId}`));
+    const plannedMeals = stillPlanned.flatMap((p) => {
+      // Label-only entries ("leftovers") need nothing from the shop.
+      const recipe = p.recipeId ? recipesById.get(p.recipeId) : undefined;
+      return recipe
+        ? [{ date: p.date, ingredients: scaledIngredients(recipe, p.servings, lookup) }]
+        : [];
+    });
+
+    // What the list can't cover: unlinked ingredients or amounts that don't resolve to grams.
+    const unresolved = new Map<string, ShoppingList['unresolved'][number]>();
+    for (const p of stillPlanned) {
+      const recipe = p.recipeId ? recipesById.get(p.recipeId) : undefined;
+      if (!recipe) continue;
+      for (const i of recipe.ingredients) {
+        if (i.foodId && resolveGrams(i, lookup)) continue;
+        const key = `${recipe.id}|${i.text}`;
+        if (!unresolved.has(key)) {
+          unresolved.set(key, { recipeId: recipe.id, recipeName: recipe.name, text: i.text });
+        }
+      }
+    }
 
     const result = computeShoppingList({
       today,
@@ -337,7 +293,7 @@ export function kitchenRoutes() {
       ? await db
           .select({ id: foods.id, name: foods.name })
           .from(foods)
-          .where(inArray(foods.id, foodIds))
+          .where(and(eq(foods.householdId, householdId), inArray(foods.id, foodIds)))
       : [];
     const nameById = new Map(names.map((n) => [n.id, n.name]));
 
@@ -356,6 +312,9 @@ export function kitchenRoutes() {
       extras: extras.map((e) => ({ id: e.id, text: e.text, done: e.done })),
       coveredUntil: result.coveredUntil,
       daysUntilShopping: result.daysUntilShopping,
+      unresolved: [...unresolved.values()].sort(
+        (a, b) => a.recipeName.localeCompare(b.recipeName) || a.text.localeCompare(b.text),
+      ),
     };
     return c.json(list);
   });

@@ -40,9 +40,20 @@ export type Food = z.infer<typeof food>;
 export const foodInput = food;
 export type FoodInput = z.input<typeof foodInput>;
 
+/** Diary meals. The diary always groups by these four. */
 export const meal = z.enum(['breakfast', 'lunch', 'dinner', 'snack']);
 export type Meal = z.infer<typeof meal>;
 export const meals = meal.options;
+
+/** Meal slots of the meal plan: the diary meals plus side dishes, drinks and desserts. */
+export const planMeal = z.enum([...meals, 'side', 'drink', 'dessert']);
+export type PlanMeal = z.infer<typeof planMeal>;
+export const planMeals = planMeal.options;
+
+/** The diary meal a planned meal is logged under; the extra plan slots count as snacks. */
+export function diaryMealFor(slot: PlanMeal): Meal {
+  return (meals as readonly string[]).includes(slot) ? (slot as Meal) : 'snack';
+}
 
 /** How much was eaten: grams of a food, or servings of a recipe. */
 export const quantity = z.union([
@@ -55,7 +66,8 @@ export const diaryEntryInput = z
   .object({
     id,
     date: isoDate,
-    meal,
+    /** A plan slot (side, drink, dessert) is accepted and logged as a snack. */
+    meal: planMeal.transform(diaryMealFor),
     foodId: id.optional(),
     recipeId: id.optional(),
     /** Quick add: name and nutrients without a food or recipe. */

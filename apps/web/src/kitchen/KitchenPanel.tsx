@@ -1,5 +1,11 @@
 import { addDays, today as todayIso } from '@vigortally/core';
-import { meals, type Meal, type MealPlanEntry, type Recipe } from '@vigortally/schema';
+import {
+  diaryMealFor,
+  planMeals,
+  type MealPlanEntry,
+  type PlanMeal,
+  type Recipe,
+} from '@vigortally/schema';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ChefHat, ChevronDown, Plus, Trash2 } from 'lucide-react';
@@ -9,7 +15,7 @@ import { Button, ErrorMessage, SelectField, TextField } from '../components/form
 import { Sheet } from '../components/Sheet';
 import { formatDay, formatNumber } from '../lib/format';
 import { newId } from '../lib/ids';
-import { mealLabels } from '../nutrition/AddFoodSheet';
+import { planMealLabels } from '../nutrition/AddFoodSheet';
 import { setPendingImport } from './pendingImport';
 import { ShoppingTab } from './ShoppingTab';
 import '../components/list.css';
@@ -98,6 +104,13 @@ export function KitchenPanel() {
   );
 }
 
+/** Total time, or prep plus cook when only those are known. */
+function totalTime(recipe: Recipe): number | null {
+  if (recipe.totalMinutes != null) return recipe.totalMinutes;
+  if (recipe.prepMinutes == null && recipe.cookMinutes == null) return null;
+  return (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
+}
+
 function useInvalidateKitchen() {
   const queryClient = useQueryClient();
   return () =>
@@ -113,11 +126,11 @@ function TodayTab({ entries }: { entries: MealPlanEntry[] }) {
   const api = useApi();
   const invalidate = useInvalidateKitchen();
   const log = useMutation({
-    mutationFn: (entry: MealPlanEntry) =>
+    mutationFn: (entry: MealPlanEntry & { recipeId: string }) =>
       api.diary.save({
         id: newId(),
         date: entry.date,
-        meal: entry.meal,
+        meal: diaryMealFor(entry.meal),
         recipeId: entry.recipeId,
         quantity: { servings: 1 },
       }),
@@ -129,25 +142,35 @@ function TodayTab({ entries }: { entries: MealPlanEntry[] }) {
   }
   return (
     <ul className="vt-list">
-      {entries.map((entry) => (
-        <li key={entry.id} className="vt-list__item">
-          <span className="vt-list__main">
-            <Link
-              to="/kitchen/recipes/$recipeId"
-              params={{ recipeId: entry.recipeId }}
-              className="vt-accent"
-            >
-              {entry.recipeName}
-            </Link>
-            <span className="vt-list__sub">
-              {mealLabels[entry.meal]} · cook {formatNumber(entry.servings)} servings
+      {entries.map(({ recipeId, ...entry }) =>
+        recipeId ? (
+          <li key={entry.id} className="vt-list__item">
+            <span className="vt-list__main">
+              <Link to="/kitchen/recipes/$recipeId" params={{ recipeId }} className="vt-accent">
+                {entry.recipeName}
+              </Link>
+              <span className="vt-list__sub">
+                {planMealLabels[entry.meal]} · cook {formatNumber(entry.servings)} servings
+              </span>
             </span>
-          </span>
-          <Button variant="secondary" busy={log.isPending} onClick={() => log.mutate(entry)}>
-            Log 1 serving
-          </Button>
-        </li>
-      ))}
+            <Button
+              variant="secondary"
+              busy={log.isPending}
+              onClick={() => log.mutate({ ...entry, recipeId })}
+            >
+              Log 1 serving
+            </Button>
+          </li>
+        ) : (
+          // A note such as "leftovers": nothing to open or log.
+          <li key={entry.id} className="vt-list__item">
+            <span className="vt-list__main">
+              <span>{entry.label}</span>
+              <span className="vt-list__sub">{planMealLabels[entry.meal]}</span>
+            </span>
+          </li>
+        ),
+      )}
       <ErrorMessage error={log.error} />
     </ul>
   );
@@ -183,7 +206,7 @@ function PlanTab({ entries }: { entries: MealPlanEntry[] }) {
                 <span>
                   {entry.recipeName}{' '}
                   <span className="vt-muted">
-                    · {mealLabels[entry.meal]} · {formatNumber(entry.servings)}×
+                    · {planMealLabels[entry.meal]} · {formatNumber(entry.servings)}×
                   </span>
                 </span>
                 <button
@@ -209,7 +232,7 @@ function PlanMealSheet({ date, onClose }: { date: string; onClose: () => void })
   const invalidate = useInvalidateKitchen();
   const recipes = useQuery({ queryKey: ['recipes'], queryFn: api.recipes.list });
   const [recipeId, setRecipeId] = useState('');
-  const [meal, setMeal] = useState<Meal>('dinner');
+  const [meal, setMeal] = useState<PlanMeal>('dinner');
   const [servings, setServings] = useState('');
   const [repeatWeeks, setRepeatWeeks] = useState('1');
   const recipe = recipes.data?.find((r) => r.id === recipeId);
@@ -252,8 +275,8 @@ function PlanMealSheet({ date, onClose }: { date: string; onClose: () => void })
             <SelectField
               label="Meal"
               value={meal}
-              onChange={(e) => setMeal(e.target.value as Meal)}
-              options={meals.map((m) => ({ value: m, label: mealLabels[m] }))}
+              onChange={(e) => setMeal(e.target.value as PlanMeal)}
+              options={planMeals.map((m) => ({ value: m, label: planMealLabels[m] }))}
             />
             <TextField
               label="Servings to cook"
@@ -309,6 +332,7 @@ function RecipesTab() {
                 <span className="vt-list__sub">
                   {formatNumber(recipe.nutritionPerServing.kcal, 0)} kcal per serving
                   {!recipe.nutritionComplete && ' (incomplete)'}
+                  {totalTime(recipe) != null && ` · ${totalTime(recipe)} min`}
                   {recipe.tags.length > 0 && ` · ${recipe.tags.slice(0, 3).join(', ')}`}
                 </span>
               </span>

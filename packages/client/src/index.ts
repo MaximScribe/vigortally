@@ -15,8 +15,19 @@ import type {
   Food,
   FoodInput,
   LoginInput,
+  ApplyRulesInput,
+  ApplyRulesResult,
+  Category,
+  CategoryInput,
+  MealieImport,
+  MealieImportResult,
   MealPlanEntry,
   MealPlanEntryInput,
+  MealPlanRule,
+  MealPlanRuleInput,
+  PlanItem,
+  Unit,
+  UnitInput,
   PurchaseInput,
   Recipe,
   RecipeInput,
@@ -177,6 +188,29 @@ export function createApiClient(options: HttpOptions) {
       save: (input: MealPlanEntryInput) =>
         request<MealPlanEntry>('PUT', `/meal-plan/${input.id}`, input),
       remove: (id: string) => request<null>('DELETE', `/meal-plan/${id}`),
+      /** Stored entries plus suggestions from recurring rules; writes nothing. */
+      preview: (from: string, to: string) =>
+        request<PlanItem[]>('GET', '/meal-plan/preview', undefined, { from, to }),
+      rules: () => request<MealPlanRule[]>('GET', '/meal-plan/rules'),
+      saveRule: (input: MealPlanRuleInput) =>
+        request<MealPlanRule>('PUT', `/meal-plan/rules/${input.id}`, input),
+      removeRule: (id: string) => request<null>('DELETE', `/meal-plan/rules/${id}`),
+      /** Writes rule suggestions into free slots (default: the next 28 days). */
+      applyRules: (input: ApplyRulesInput = {}) =>
+        request<ApplyRulesResult>('POST', '/meal-plan/apply-rules', input),
+    },
+
+    categories: {
+      list: () => request<Category[]>('GET', '/categories'),
+      save: (input: CategoryInput) => request<Category>('PUT', `/categories/${input.id}`, input),
+      remove: (id: string) => request<null>('DELETE', `/categories/${id}`),
+    },
+
+    units: {
+      /** The household's units (the defaults are added on first use). */
+      list: () => request<Unit[]>('GET', '/units'),
+      save: (input: UnitInput) => request<Unit>('PUT', `/units/${input.id}`, input),
+      remove: (id: string) => request<null>('DELETE', `/units/${id}`),
     },
 
     shopping: {
@@ -189,6 +223,11 @@ export function createApiClient(options: HttpOptions) {
         request<ShoppingExtra>('PUT', `/shopping-extras/${input.id}`, input),
       removeExtra: (id: string) => request<null>('DELETE', `/shopping-extras/${id}`),
       clearDoneExtras: () => request<null>('DELETE', '/shopping-extras'),
+    },
+
+    import: {
+      /** Bulk import of a converted Mealie export; safe to repeat (upserts by id). */
+      mealie: (input: MealieImport) => request<MealieImportResult>('POST', '/import/mealie', input),
     },
 
     devices: {

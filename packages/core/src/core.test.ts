@@ -13,6 +13,7 @@ import {
   parseDuration,
   platesPerSide,
   recipeNutrition,
+  resolveGrams,
   setLabels,
   startOfWeek,
   sumNutrients,
@@ -143,5 +144,34 @@ describe('units', () => {
     expect(parseDuration('45')).toBe(2700);
     expect(parseDuration('1:75')).toBeNull();
     expect(parseDuration('abc')).toBeNull();
+  });
+});
+
+describe('resolveGrams', () => {
+  const lookup = {
+    units: new Map([
+      ['tbsp', { name: 'tbsp', gramsDefault: 15 }],
+      ['piece', { name: 'Piece', gramsDefault: null }],
+    ]),
+    servings: new Map([['oats', [{ label: 'TBSP', grams: 8 }]]]),
+  };
+
+  test('explicit grams, then food serving, then unit default, else null', () => {
+    expect(resolveGrams({ foodId: 'oats', grams: 50, quantity: 1, unitId: 'tbsp' }, lookup)).toBe(
+      50,
+    );
+    expect(resolveGrams({ foodId: 'oats', grams: null, quantity: 2, unitId: 'tbsp' }, lookup)).toBe(
+      16,
+    );
+    expect(resolveGrams({ foodId: 'rice', grams: null, quantity: 2, unitId: 'tbsp' }, lookup)).toBe(
+      30,
+    );
+    expect(
+      resolveGrams({ foodId: 'oats', grams: null, quantity: 1, unitId: 'piece' }, lookup),
+    ).toBeNull();
+    expect(
+      resolveGrams({ foodId: 'oats', grams: null, quantity: 1, unitId: 'gone' }, lookup),
+    ).toBeNull();
+    expect(resolveGrams({ foodId: 'oats', grams: null }, lookup)).toBeNull();
   });
 });

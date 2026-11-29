@@ -5,13 +5,16 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   date,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -20,9 +23,11 @@ import {
 import type {
   ActivityField,
   Ingredient,
+  Meal,
   Nutrients,
   Profile,
   Serving,
+  TagFilter,
   WorkoutExercise,
 } from '@vigortally/schema';
 
@@ -180,7 +185,16 @@ export const workouts = pgTable(
 
 // ---- nutrition -----------------------------------------------------------------------
 
-export const mealEnum = pgEnum('meal', ['breakfast', 'lunch', 'dinner', 'snack']);
+/** Diary meals plus the plan-only slots; the diary column is typed to the first four. */
+export const mealEnum = pgEnum('meal', [
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snack',
+  'side',
+  'drink',
+  'dessert',
+]);
 
 /** Foods are shared within a household. Barcode lookups are cached here too. */
 export const foods = pgTable(
@@ -214,7 +228,7 @@ export const diaryEntries = pgTable(
     id: uuid().primaryKey(),
     userId: ownedBy(),
     date: date({ mode: 'string' }).notNull(),
-    meal: mealEnum().notNull(),
+    meal: mealEnum().notNull().$type<Meal>(),
     foodId: uuid().references(() => foods.id, { onDelete: 'set null' }),
     /** Recipe the entry came from (snapshot kept even if the recipe is deleted). */
     recipeId: uuid(),
@@ -275,13 +289,62 @@ export const recipes = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     sourceUrl: text(),
+    /** Nutrition per serving stated directly; wins over the linked ingredients. */
+    nutritionOverride: jsonb().$type<Nutrients>(),
+    description: text().notNull().default(''),
+    prepMinutes: integer(),
+    cookMinutes: integer(),
+    totalMinutes: integer(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('recipes_household_idx').on(t.householdId)],
 );
 
-/** Recipes scheduled on a day. Shared by the household. */
+/** Recipe categories ("Mealprep", "Breakfast"). Rules can filter on them; tags stay free-form. */
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid().primaryKey(),
+    householdId: householdOwned(),
+    name: text().notNull(),
+    /** `#rrggbb`, or null for the default colour. */
+    colour: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('categories_household_name_unique').on(t.householdId, sql`lower(${t.name})`)],
+);
+
+export const recipeCategories = pgTable(
+  'recipe_categories',
+  {
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    categoryId: uuid()
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.recipeId, t.categoryId] }),
+    index('recipe_categories_category_idx').on(t.categoryId),
+  ],
+);
+
+/** Units for ingredient amounts ("tbsp"). Names are unique per household, ignoring case. */
+export const units = pgTable(
+  'units',
+  {
+    id: uuid().primaryKey(),
+    householdId: householdOwned(),
+    name: text().notNull(),
+    gramsDefault: real(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('units_household_name_unique').on(t.householdId, sql`lower(${t.name})`)],
+);
+
+/** Recipes (or notes) scheduled on a day. Shared by the household. */
 export const mealPlanEntries = pgTable(
   'meal_plan_entries',
   {
@@ -289,13 +352,54 @@ export const mealPlanEntries = pgTable(
     householdId: householdOwned(),
     date: date({ mode: 'string' }).notNull(),
     meal: mealEnum().notNull(),
-    recipeId: uuid()
-      .notNull()
-      .references(() => recipes.id, { onDelete: 'cascade' }),
+    /** Null for entries that are only a label ("leftovers"). */
+    recipeId: uuid().references(() => recipes.id, { onDelete: 'cascade' }),
+    label: text().notNull().default(''),
     servings: real().notNull(),
     createdAt: createdAt(),
   },
   (t) => [index('meal_plan_household_date_idx').on(t.householdId, t.date)],
+);
+
+export const mealPlanRuleKindEnum = pgEnum('meal_plan_rule_kind', ['filter', 'fixed']);
+
+/**
+ * Recurring plan rules, one per weekday and meal. `filter` rules pick a recipe by tags and
+ * categories; `fixed` rules rotate through a list of recipes week by week. Rules only turn
+ * into plan entries when they are applied (see lib/mealRules.ts).
+ */
+export const mealPlanRules = pgTable(
+  'meal_plan_rules',
+  {
+    id: uuid().primaryKey(),
+    householdId: householdOwned(),
+    /** 1 = Monday … 7 = Sunday. */
+    dayOfWeek: smallint().notNull(),
+    meal: mealEnum().notNull(),
+    kind: mealPlanRuleKindEnum().notNull().default('filter'),
+    tagFilter: jsonb()
+      .$type<TagFilter>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    categoryIds: jsonb()
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** The rotation for `fixed` rules. */
+    recipeIds: jsonb()
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Null uses the recipe's own servings. */
+    servings: real(),
+    active: boolean().notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('meal_plan_rules_slot_unique').on(t.householdId, t.dayOfWeek, t.meal),
+    check('meal_plan_rules_day_of_week_check', sql`${t.dayOfWeek} between 1 and 7`),
+  ],
 );
 
 /** Items ticked off the shopping list. Together with the diary they give assumed stock. */

@@ -1,5 +1,8 @@
 import { recipeNutrition } from '@vigortally/core';
 import type { Food, Ingredient, RecipeInput } from '@vigortally/schema';
+
+/** An ingredient being edited; `resolvedGrams` comes from the server (quantity × unit). */
+type DraftIngredient = Ingredient & { resolvedGrams?: number | null };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Link2, Plus, Trash2 } from 'lucide-react';
@@ -51,10 +54,21 @@ interface Draft {
   id: string;
   name: string;
   servings: string;
-  ingredients: Ingredient[];
+  ingredients: DraftIngredient[];
   instructions: string;
   tags: string;
   sourceUrl: string | null;
+  description: string;
+  prepMinutes: string;
+  cookMinutes: string;
+  totalMinutes: string;
+}
+
+const minutesText = (value: number | null | undefined) => (value == null ? '' : String(value));
+/** Whole minutes from a field; empty or invalid is null. */
+function parseMinutes(text: string): number | null {
+  const n = Number(text);
+  return text.trim() === '' || !Number.isInteger(n) || n < 0 ? null : Math.min(n, 2880);
 }
 
 function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
@@ -69,10 +83,18 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
       foodId: i.foodId ?? null,
       text: i.text,
       grams: i.grams ?? null,
+      // Kept as they are, so saving here doesn't drop amounts set elsewhere (an import).
+      quantity: i.quantity ?? null,
+      unitId: i.unitId ?? null,
+      resolvedGrams: 'resolvedGrams' in i ? (i.resolvedGrams as number | null) : null,
     })),
     instructions: initial.instructions ?? '',
     tags: (initial.tags ?? []).join(', '),
     sourceUrl: initial.sourceUrl ?? null,
+    description: initial.description ?? '',
+    prepMinutes: minutesText(initial.prepMinutes),
+    cookMinutes: minutesText(initial.cookMinutes),
+    totalMinutes: minutesText(initial.totalMinutes),
   });
   const [linking, setLinking] = useState<number | null>(null);
   const foodList = useQuery({ queryKey: ['foods', ''], queryFn: () => api.foods.search('', 100) });
@@ -86,10 +108,13 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
   const nutrition = recipeNutrition(
     draft.ingredients.map((i) => ({
       per100g: i.foodId ? (foodsById.get(i.foodId)?.per100g ?? null) : null,
-      grams: i.grams,
+      grams: i.grams ?? i.resolvedGrams ?? null,
     })),
     servings > 0 ? servings : 1,
   );
+  // Nutrition stated by the recipe (an import) wins over the linked ingredients.
+  const override = initial.nutritionOverride ?? null;
+  const perServing = override ?? nutrition.perServing;
 
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ['recipes'] });
@@ -99,7 +124,7 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
   const save = useMutation({ mutationFn: api.recipes.save, onSuccess: done });
   const remove = useMutation({ mutationFn: api.recipes.remove, onSuccess: done });
 
-  const setIngredient = (index: number, patch: Partial<Ingredient>) =>
+  const setIngredient = (index: number, patch: Partial<DraftIngredient>) =>
     setDraft((d) => ({
       ...d,
       ingredients: d.ingredients.map((ing, i) => (i === index ? { ...ing, ...patch } : ing)),
@@ -127,26 +152,63 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
         />
       </div>
 
+      <div className="vt-field">
+        <label className="vt-field__label" htmlFor="recipe-description">
+          Description
+        </label>
+        <textarea
+          id="recipe-description"
+          className="vt-input"
+          rows={2}
+          maxLength={2000}
+          value={draft.description}
+          onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+        />
+      </div>
+      <div className="vt-row">
+        {(
+          [
+            ['prepMinutes', 'Prep'],
+            ['cookMinutes', 'Cook'],
+            ['totalMinutes', 'Total'],
+          ] as const
+        ).map(([key, label]) => (
+          <TextField
+            key={key}
+            label={label}
+            inputMode="numeric"
+            suffix="min"
+            value={draft[key]}
+            onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value.replace(/D/g, '') }))}
+          />
+        ))}
+      </div>
+
       <Section label="Per serving">
         <div className="vt-preview" aria-label="Nutrition per serving">
           <div>
-            <strong>{formatNumber(nutrition.perServing.kcal, 0)}</strong>
+            <strong>{formatNumber(perServing.kcal, 0)}</strong>
             <span>kcal</span>
           </div>
           <div>
-            <strong>{formatNumber(nutrition.perServing.protein)}</strong>
+            <strong>{formatNumber(perServing.protein)}</strong>
             <span>protein</span>
           </div>
           <div>
-            <strong>{formatNumber(nutrition.perServing.carbs)}</strong>
+            <strong>{formatNumber(perServing.carbs)}</strong>
             <span>carbs</span>
           </div>
           <div>
-            <strong>{formatNumber(nutrition.perServing.fat)}</strong>
+            <strong>{formatNumber(perServing.fat)}</strong>
             <span>fat</span>
           </div>
         </div>
-        {!nutrition.complete && draft.ingredients.length > 0 && (
+        {override && (
+          <p className="vt-muted" style={{ margin: 0 }}>
+            Nutrition as stated by the recipe, not worked out from the ingredients.
+          </p>
+        )}
+        {!override && !nutrition.complete && draft.ingredients.length > 0 && (
           <p className="vt-muted" style={{ margin: 0 }}>
             Some ingredients aren&apos;t linked to a food or have no amount in grams. They are left
             out of the nutrition and the shopping list.
@@ -168,6 +230,11 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
                 label="Amount"
                 inputMode="decimal"
                 suffix="g"
+                placeholder={
+                  ingredient.resolvedGrams != null
+                    ? `≈ ${formatNumber(ingredient.resolvedGrams)}`
+                    : ''
+                }
                 value={ingredient.grams ?? ''}
                 onChange={(e) => {
                   const n = Number(e.target.value.replace(',', '.'));
@@ -262,13 +329,17 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
               servings,
               ingredients: draft.ingredients
                 .filter((i) => i.text.trim())
-                .map((i) => ({ ...i, text: i.text.trim() })),
+                .map(({ resolvedGrams: _resolved, ...i }) => ({ ...i, text: i.text.trim() })),
               instructions: draft.instructions.trim(),
               tags: draft.tags
                 .split(',')
                 .map((t) => t.trim())
                 .filter(Boolean),
               sourceUrl: draft.sourceUrl,
+              description: draft.description.trim(),
+              prepMinutes: parseMinutes(draft.prepMinutes),
+              cookMinutes: parseMinutes(draft.cookMinutes),
+              totalMinutes: parseMinutes(draft.totalMinutes),
             })
           }
         >

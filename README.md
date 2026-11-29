@@ -72,8 +72,12 @@ On desktop, the bottom bar becomes a sidebar. The side menu covers the whole scr
 ### 🍳 Kitchen (pull-down panel in Nutrition)
 
 - **Today**: what's planned for today, logged to your diary in one tap.
-- **Recipes**: ingredients are linked to foods, nutrition per serving is worked out automatically, and recipes can be imported from a URL (schema.org recipe data, which most recipe sites publish).
-- **Plan**: a 7-day planner. A meal can repeat weekly for meal-prep rotations.
+- **Recipes**:
+  - Ingredients are linked to foods, and nutrition per serving is worked out automatically. An amount is either grams or a quantity and unit ("1 tbsp"); see [Ingredient units](#ingredient-units).
+  - A recipe can state its nutrition directly, for example after an import. The stated values then win over the linked ingredients.
+  - Description, prep, cook and total time, tags, and categories ("Mealprep", "Breakfast") that plan rules can filter on.
+  - Recipes can be imported from a URL (schema.org recipe data, which most recipe sites publish).
+- **Plan**: a 7-day planner with breakfast, lunch, dinner, snack, side, drink and dessert slots. An entry is a recipe or just a note ("leftovers", "eating out"). A meal can repeat weekly, or [recurring rules](#recurring-meal-plan-rules) fill the plan for you.
 - **Shopping**: the list worked out from your plan, plus a forecast of when you need to shop next.
 
 #### How the shopping list works
@@ -86,6 +90,126 @@ You never count your cupboards. VigorTally works it out from what you already en
 4. **Gap.** What's planned minus what's assumed to be at home becomes the list. The forecast shows how long the planned meals are covered.
 
 The assumed stock is a running balance that never goes below zero, so food eaten before you bought it, or extra food eaten off the plan, can't cancel out a purchase. Anything else you need can be added to the list by hand.
+
+Ingredients the list can't count (not linked to a food, or without an amount that turns into grams) are listed under **Not on the list**, so you can buy them by hand.
+
+#### Ingredient units
+
+An ingredient has either an amount in grams or a quantity and a unit. A quantity and unit become grams like this, in order:
+
+1. The linked food's serving with the same name: "1 tbsp" of oats with an 8 g `tbsp` serving is 8 g.
+2. The unit's default: 1 `tbsp` is 15 g.
+3. Otherwise the ingredient stays out of the nutrition and the shopping list. It still shows in the recipe.
+
+Each household starts with g, kg, ml, l, tsp, tbsp, cup and pinch, which have defaults (volumes count as water), and piece, clove, slice and can, which don't because they depend on the food. Units are managed through `GET/PUT/DELETE /api/units`.
+
+#### Recurring meal plan rules
+
+A rule fills one meal on one weekday, for example "lunch on Monday: a recipe tagged Mealprep". There is at most one rule per weekday and meal.
+
+- **Filter rules** pick a recipe that has every tag in `all`, at least one tag in `any` (if given) and no tag in `none`, ignoring case, and that is in one of the rule's categories (if given). The pick is seeded by household, date, meal and rule, so every device shows the same recipe for the same day.
+- **Fixed rules** rotate through a list of recipes, one step per week (Monday to Sunday).
+
+Rules don't write anything by themselves:
+
+- `GET /api/meal-plan/preview?from=…&to=…` shows the plan with rule suggestions for the free slots (`source: "rule"`) next to the stored entries (`source: "entry"`).
+- `POST /api/meal-plan/apply-rules` writes the suggestions. By default it fills 28 days: from today up to, but not including, `until`. It never changes a slot that already has an entry and never deletes anything, so it is safe to run again. With `dryRun: true` it only reports what it would create.
+
+Rules are managed through `GET/PUT/DELETE /api/meal-plan/rules`, categories through `GET/PUT/DELETE /api/categories`.
+
+#### Migrating from Mealie
+
+`POST /api/import/mealie` loads a converted Mealie export in one call. You generate the ids (UUIDs), so running the import again updates the same rows instead of adding new ones. Do a dry run first:
+
+```bash
+# Sign in once and keep the session cookie.
+curl -c vt.cookies -H 'content-type: application/json' \
+  -d '{"email":"you@example.com","password":"…"}' http://localhost:8080/api/auth/login
+# With "dryRun": true in the file nothing is written; then set it to false and run again.
+curl -b vt.cookies -H 'content-type: application/json' \
+  --data-binary @mealie.json http://localhost:8080/api/import/mealie
+```
+
+The body has up to five sections. All are optional and processed in this order, so later sections can refer to rows of earlier ones (and to anything already in VigorTally):
+
+```json
+{
+  "dryRun": false,
+  "units": [{ "id": "uuid", "name": "scoop", "gramsDefault": 30 }],
+  "categories": [{ "id": "uuid", "name": "Mealprep", "colour": "#3a95e9" }],
+  "recipes": [
+    {
+      "id": "uuid",
+      "name": "Taco Rice",
+      "servings": 2,
+      "ingredients": [
+        {
+          "foodId": null,
+          "text": "250 g ground beef",
+          "grams": null,
+          "quantity": null,
+          "unitId": null
+        }
+      ],
+      "instructions": "step 1\nstep 2",
+      "tags": ["Beef", "Mealprep"],
+      "categoryIds": [],
+      "sourceUrl": null,
+      "description": "…",
+      "prepMinutes": 10,
+      "cookMinutes": 20,
+      "totalMinutes": 30,
+      "nutritionOverride": { "kcal": 620, "protein": 42, "carbs": 60, "fat": 21 }
+    }
+  ],
+  "mealPlan": [
+    {
+      "id": "uuid",
+      "date": "2026-11-29",
+      "meal": "dinner",
+      "recipeId": "uuid or null",
+      "label": "",
+      "servings": 1
+    }
+  ],
+  "rules": [
+    {
+      "id": "uuid",
+      "dayOfWeek": 1,
+      "meal": "lunch",
+      "kind": "filter",
+      "tagFilter": { "all": ["Mealprep"], "any": [], "none": [] },
+      "categoryIds": [],
+      "recipeIds": [],
+      "servings": null,
+      "active": true
+    }
+  ]
+}
+```
+
+- Each row has the same fields and limits as the matching single-item endpoint (`PUT /api/recipes/:id` and so on).
+- A plan entry has either a `recipeId` or a `label`, never both. `dayOfWeek` runs from 1 (Monday) to 7 (Sunday). Meals are `breakfast`, `lunch`, `dinner`, `snack`, `side`, `drink` and `dessert`.
+- Unit and category names are unique per household, ignoring case. If a name already exists (every household has the default units), the row is rejected and the message names the existing id. Use that id instead; `GET /api/units` lists them.
+- Rows are checked one by one. A bad row (invalid, an unknown reference, a second rule for the same weekday and meal) is listed in `errors` and skipped, and the rest is written. Each section is written in one transaction.
+- The response counts what was `created`, `updated` and `skipped` in each section:
+
+  ```json
+  {
+    "dryRun": false,
+    "created": { "units": 1, "categories": 1, "recipes": 1, "mealPlan": 1, "rules": 1 },
+    "updated": { "units": 0, "categories": 0, "recipes": 0, "mealPlan": 0, "rules": 0 },
+    "skipped": { "units": 0, "categories": 0, "recipes": 0, "mealPlan": 0, "rules": 1 },
+    "errors": [
+      {
+        "section": "rules",
+        "index": 1,
+        "id": "uuid",
+        "message": "Another rule already plans this slot (id …)"
+      }
+    ]
+  }
+  ```
 
 ### 🏃 Activities
 
@@ -119,7 +243,7 @@ Every chart shows the value under your cursor or finger and has a "Show data" ta
 - **Screens:**
   - The workout logger, with haptic feedback when a rest ends
   - Nutrition, with a camera barcode scanner
-  - Today's planned meals
+  - Today's planned meals (notes such as "leftovers" have no log button)
   - The same dashboard as the web app
 
 Recipes, templates, settings and the dashboard layout are edited in the web app.

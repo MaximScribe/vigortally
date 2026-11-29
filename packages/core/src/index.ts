@@ -7,3 +7,4 @@ export * from './exercises';
 export * from './presets';
 export * from './workoutDraft';
 export * from './targets';
+export * from './ingredients';

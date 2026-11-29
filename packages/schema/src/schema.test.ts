@@ -2,6 +2,9 @@ import { describe, expect, test } from 'vitest';
 import {
   activityField,
   diaryEntryInput,
+  diaryMealFor,
+  meals,
+  planMeals,
   food,
   loginInput,
   profile,
@@ -70,6 +73,13 @@ describe('nutrition', () => {
         quickAdd: { name: 'Coffee', nutrients: { kcal: 5, protein: 0, carbs: 0, fat: 0 } },
       }).success,
     ).toBe(true);
+  });
+
+  test('plan slots extend the diary meals', () => {
+    expect(meals).toEqual(['breakfast', 'lunch', 'dinner', 'snack']);
+    expect(planMeals).toEqual([...meals, 'side', 'drink', 'dessert']);
+    expect(diaryMealFor('dinner')).toBe('dinner');
+    expect(diaryMealFor('side')).toBe('snack');
   });
 
   test('food and recipe entries need a quantity', () => {

@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { DiaryEntry, Recipe, RecipeInput, ShoppingList } from '@vigortally/schema';
+import type {
+  DiaryEntry,
+  MealPlanEntry,
+  Recipe,
+  RecipeInput,
+  ShoppingList,
+} from '@vigortally/schema';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { gramsFromText, isAllowedUrl, parseRecipeHtml } from '../lib/recipeImport';
 import { createTestApp } from '../test/app';
@@ -100,6 +106,89 @@ describe('recipes', () => {
     });
     expect(r.nutritionPerServing.kcal).toBe(350);
     expect(r.nutritionComplete).toBe(false);
+  });
+
+  test('a stated nutrition override wins over linked ingredients', async () => {
+    const rice = await food('Rice', 350);
+    const override = { kcal: 620, protein: 42, carbs: 60, fat: 21 };
+    const r = await recipe({
+      ingredients: [
+        { foodId: rice, text: '200 g rice', grams: 200 },
+        { foodId: null, text: '250 g ground beef', grams: null },
+      ],
+      nutritionOverride: override,
+    });
+    expect(r).toMatchObject({
+      nutritionOverride: override,
+      nutritionPerServing: override,
+      nutritionComplete: true,
+    });
+
+    // The diary logs the stated values.
+    const d = randomUUID();
+    const logged = await client.put<DiaryEntry>(`/api/diary/${d}`, {
+      id: d,
+      date: '2026-11-23',
+      meal: 'dinner',
+      recipeId: r.id,
+      quantity: { servings: 2 },
+    });
+    expect(logged.body.nutrients).toMatchObject({ kcal: 1240, protein: 84 });
+
+    // Saving without the field (an older client) keeps it; null clears it.
+    const { nutritionOverride: _o, nutritionPerServing: _n, nutritionComplete: _c, ...rest } = r;
+    const kept = await client.put<Recipe>(`/api/recipes/${r.id}`, { ...rest, name: 'Renamed' });
+    expect(kept.body).toMatchObject({ name: 'Renamed', nutritionOverride: override });
+    const cleared = await client.put<Recipe>(`/api/recipes/${r.id}`, {
+      ...rest,
+      nutritionOverride: null,
+    });
+    expect(cleared.body).toMatchObject({ nutritionOverride: null, nutritionComplete: false });
+    expect(cleared.body.nutritionPerServing.kcal).toBe(350);
+  });
+
+  test('description and times: stored, defaulted, validated, kept when left out', async () => {
+    const r = await recipe({
+      ingredients: [],
+      description: 'Okinawan comfort food',
+      prepMinutes: 10,
+      cookMinutes: 20,
+      totalMinutes: 30,
+    });
+    expect(r).toMatchObject({
+      description: 'Okinawan comfort food',
+      prepMinutes: 10,
+      cookMinutes: 20,
+      totalMinutes: 30,
+    });
+    const plain = await recipe({ ingredients: [] });
+    expect(plain).toMatchObject({
+      description: '',
+      prepMinutes: null,
+      cookMinutes: null,
+      totalMinutes: null,
+      nutritionOverride: null,
+    });
+
+    const kept = await client.put<Recipe>(`/api/recipes/${r.id}`, {
+      id: r.id,
+      name: 'Taco rice',
+      servings: 2,
+      ingredients: [],
+    });
+    expect(kept.body).toMatchObject({ description: 'Okinawan comfort food', totalMinutes: 30 });
+
+    const id = randomUUID();
+    const base = { id, name: 'X', servings: 1, ingredients: [] };
+    expect((await client.put(`/api/recipes/${id}`, { ...base, prepMinutes: 2881 })).status).toBe(
+      400,
+    );
+    expect((await client.put(`/api/recipes/${id}`, { ...base, cookMinutes: 1.5 })).status).toBe(
+      400,
+    );
+    expect(
+      (await client.put(`/api/recipes/${id}`, { ...base, description: 'x'.repeat(2001) })).status,
+    ).toBe(400);
   });
 
   test('imports a draft from a URL without saving it', async () => {
@@ -209,5 +298,176 @@ describe('shopping list', () => {
     ]);
     await client.delete('/api/shopping-extras');
     expect((await client.get<ShoppingList>('/api/shopping-list')).body.extras).toEqual([]);
+  });
+});
+
+describe('meal slots', () => {
+  test('the plan has side, drink and dessert slots; the diary keeps four meals', async () => {
+    const pudding = await recipe({ name: 'Rice pudding', ingredients: [] });
+    const id = randomUUID();
+    const saved = await client.put<MealPlanEntry>(`/api/meal-plan/${id}`, {
+      id,
+      date: '2026-11-23',
+      meal: 'dessert',
+      recipeId: pudding.id,
+      servings: 2,
+    });
+    expect(saved.status).toBe(200);
+    const plan = await client.get<MealPlanEntry[]>('/api/meal-plan?from=2026-11-23&to=2026-11-23');
+    expect(plan.body).toEqual([expect.objectContaining({ id, meal: 'dessert' })]);
+
+    const ruleId = randomUUID();
+    const rule = await client.put(`/api/meal-plan/rules/${ruleId}`, {
+      id: ruleId,
+      dayOfWeek: 1,
+      meal: 'drink',
+    });
+    expect(rule.status).toBe(200);
+
+    // Logging a planned dessert files it under snacks.
+    const d = randomUUID();
+    const logged = await client.put<DiaryEntry>(`/api/diary/${d}`, {
+      id: d,
+      date: '2026-11-23',
+      meal: 'dessert',
+      recipeId: pudding.id,
+      quantity: { servings: 1 },
+    });
+    expect(logged.status).toBe(200);
+    expect(logged.body.meal).toBe('snack');
+
+    const bad = randomUUID();
+    const res = await client.put(`/api/meal-plan/${bad}`, {
+      id: bad,
+      date: '2026-11-23',
+      meal: 'brunch',
+      recipeId: pudding.id,
+      servings: 1,
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('plan entries without a recipe', () => {
+  test('a label instead of a recipe; exactly one of the two', async () => {
+    const id = randomUUID();
+    const saved = await client.put<MealPlanEntry>(`/api/meal-plan/${id}`, {
+      id,
+      date: '2026-11-24',
+      meal: 'lunch',
+      label: 'Leftovers',
+      servings: 1,
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({
+      recipeId: null,
+      label: 'Leftovers',
+      recipeName: 'Leftovers',
+    });
+    const plan = await client.get<MealPlanEntry[]>('/api/meal-plan?from=2026-11-24&to=2026-11-24');
+    expect(plan.body).toEqual([
+      {
+        id,
+        date: '2026-11-24',
+        meal: 'lunch',
+        recipeId: null,
+        label: 'Leftovers',
+        servings: 1,
+        recipeName: 'Leftovers',
+      },
+    ]);
+
+    const bowl = await recipe({ ingredients: [] });
+    const both = randomUUID();
+    const res = await client.put(`/api/meal-plan/${both}`, {
+      id: both,
+      date: '2026-11-24',
+      meal: 'dinner',
+      recipeId: bowl.id,
+      label: 'Leftovers',
+      servings: 1,
+    });
+    expect(res.status).toBe(400);
+    const neither = await client.put(`/api/meal-plan/${both}`, {
+      id: both,
+      date: '2026-11-24',
+      meal: 'dinner',
+      servings: 1,
+    });
+    expect(neither.status).toBe(400);
+
+    // Recipe entries come back with an empty label.
+    await plan2(bowl.id);
+    const all = await client.get<MealPlanEntry[]>('/api/meal-plan?from=2026-11-25&to=2026-11-25');
+    expect(all.body[0]).toMatchObject({ recipeId: bowl.id, label: '', recipeName: 'Rice bowl' });
+  });
+
+  test('the shopping list skips label entries, and rules leave their slot alone', async () => {
+    const rice = await food('Rice', 350);
+    const bowl = await recipe({ ingredients: [{ foodId: rice, text: 'rice', grams: 200 }] });
+    const id = randomUUID();
+    await client.put(`/api/meal-plan/${id}`, {
+      id,
+      date: '2026-11-23',
+      meal: 'dinner',
+      label: 'Eating out',
+      servings: 1,
+    });
+    await plan('2026-11-24', bowl.id);
+    const list = await client.get<ShoppingList>('/api/shopping-list?today=2026-11-23');
+    expect(list.status).toBe(200);
+    expect(list.body.items).toEqual([expect.objectContaining({ foodId: rice, gramsNeeded: 200 })]);
+
+    const ruleId = randomUUID();
+    await client.put(`/api/meal-plan/rules/${ruleId}`, {
+      id: ruleId,
+      dayOfWeek: 1,
+      meal: 'dinner',
+    });
+    const applied = await client.post<{ created: number; skipped: number }>(
+      '/api/meal-plan/apply-rules',
+      { from: '2026-11-23', until: '2026-11-24' },
+    );
+    expect(applied.body).toMatchObject({ created: 0, skipped: 1 });
+  });
+});
+
+async function plan2(recipeId: string) {
+  const id = randomUUID();
+  await client.put(`/api/meal-plan/${id}`, {
+    id,
+    date: '2026-11-25',
+    meal: 'dinner',
+    recipeId,
+    servings: 2,
+  });
+}
+
+describe('shopping list: ingredients it cannot count', () => {
+  test('lists unlinked ingredients and amounts without grams; stock math is unchanged', async () => {
+    const rice = await food('Rice', 350);
+    const bowl = await recipe({
+      ingredients: [
+        { foodId: rice, text: '200 g rice', grams: 200 },
+        { foodId: null, text: 'salt', grams: null },
+        { foodId: rice, text: 'some more rice', grams: null },
+      ],
+    });
+    await plan('2026-11-23', bowl.id);
+    await plan('2026-11-24', bowl.id);
+    const list = await client.get<ShoppingList>('/api/shopping-list?today=2026-11-23');
+    expect(list.body.items).toEqual([
+      { foodId: rice, name: 'Rice', gramsToBuy: 400, gramsNeeded: 400, gramsInStock: 0 },
+    ]);
+    // Once per recipe, however often it is planned.
+    expect(list.body.unresolved).toEqual([
+      { recipeId: bowl.id, recipeName: 'Rice bowl', text: 'salt' },
+      { recipeId: bowl.id, recipeName: 'Rice bowl', text: 'some more rice' },
+    ]);
+  });
+
+  test('empty when everything resolves or nothing is planned', async () => {
+    const list = await client.get<ShoppingList>('/api/shopping-list?today=2026-11-23');
+    expect(list.body.unresolved).toEqual([]);
   });
 });
