@@ -3,6 +3,7 @@ import {
   addDays,
   computeShoppingList,
   nextWeekday,
+  resolveGrams,
   stockFromEvents,
   today as todayIso,
   type StockEvent,
@@ -256,15 +257,28 @@ export function kitchenRoutes() {
     const loggedMeals = new Set(
       eaten.filter((e) => e.recipeId).map((e) => `${e.date}|${e.recipeId}`),
     );
-    const plannedMeals = plan
-      .filter((p) => !loggedMeals.has(`${p.date}|${p.recipeId}`))
-      .flatMap((p) => {
-        // Label-only entries ("leftovers") need nothing from the shop.
-        const recipe = p.recipeId ? recipesById.get(p.recipeId) : undefined;
-        return recipe
-          ? [{ date: p.date, ingredients: scaledIngredients(recipe, p.servings, lookup) }]
-          : [];
-      });
+    const stillPlanned = plan.filter((p) => !loggedMeals.has(`${p.date}|${p.recipeId}`));
+    const plannedMeals = stillPlanned.flatMap((p) => {
+      // Label-only entries ("leftovers") need nothing from the shop.
+      const recipe = p.recipeId ? recipesById.get(p.recipeId) : undefined;
+      return recipe
+        ? [{ date: p.date, ingredients: scaledIngredients(recipe, p.servings, lookup) }]
+        : [];
+    });
+
+    // What the list can't cover: unlinked ingredients or amounts that don't resolve to grams.
+    const unresolved = new Map<string, ShoppingList['unresolved'][number]>();
+    for (const p of stillPlanned) {
+      const recipe = p.recipeId ? recipesById.get(p.recipeId) : undefined;
+      if (!recipe) continue;
+      for (const i of recipe.ingredients) {
+        if (i.foodId && resolveGrams(i, lookup)) continue;
+        const key = `${recipe.id}|${i.text}`;
+        if (!unresolved.has(key)) {
+          unresolved.set(key, { recipeId: recipe.id, recipeName: recipe.name, text: i.text });
+        }
+      }
+    }
 
     const result = computeShoppingList({
       today,
@@ -298,6 +312,9 @@ export function kitchenRoutes() {
       extras: extras.map((e) => ({ id: e.id, text: e.text, done: e.done })),
       coveredUntil: result.coveredUntil,
       daysUntilShopping: result.daysUntilShopping,
+      unresolved: [...unresolved.values()].sort(
+        (a, b) => a.recipeName.localeCompare(b.recipeName) || a.text.localeCompare(b.text),
+      ),
     };
     return c.json(list);
   });

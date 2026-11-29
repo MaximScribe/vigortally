@@ -108,6 +108,26 @@ export function ShoppingTab() {
         )}
       </ul>
 
+      {data && data.unresolved.length > 0 && (
+        <details className="vt-unresolved">
+          <summary className="vt-muted">
+            Not on the list: {data.unresolved.length}{' '}
+            {data.unresolved.length === 1 ? 'ingredient' : 'ingredients'} without a linked food or
+            amount
+          </summary>
+          <ul className="vt-list" aria-label="Ingredients not on the list">
+            {data.unresolved.map((u) => (
+              <li key={`${u.recipeId}|${u.text}`} className="vt-list__item">
+                <span className="vt-list__main">
+                  <span>{u.text}</span>
+                  <span className="vt-list__sub">{u.recipeName}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <form
         className="vt-row vt-row--end"
         onSubmit={(e) => {

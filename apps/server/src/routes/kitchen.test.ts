@@ -442,3 +442,32 @@ async function plan2(recipeId: string) {
     servings: 2,
   });
 }
+
+describe('shopping list: ingredients it cannot count', () => {
+  test('lists unlinked ingredients and amounts without grams; stock math is unchanged', async () => {
+    const rice = await food('Rice', 350);
+    const bowl = await recipe({
+      ingredients: [
+        { foodId: rice, text: '200 g rice', grams: 200 },
+        { foodId: null, text: 'salt', grams: null },
+        { foodId: rice, text: 'some more rice', grams: null },
+      ],
+    });
+    await plan('2026-11-23', bowl.id);
+    await plan('2026-11-24', bowl.id);
+    const list = await client.get<ShoppingList>('/api/shopping-list?today=2026-11-23');
+    expect(list.body.items).toEqual([
+      { foodId: rice, name: 'Rice', gramsToBuy: 400, gramsNeeded: 400, gramsInStock: 0 },
+    ]);
+    // Once per recipe, however often it is planned.
+    expect(list.body.unresolved).toEqual([
+      { recipeId: bowl.id, recipeName: 'Rice bowl', text: 'salt' },
+      { recipeId: bowl.id, recipeName: 'Rice bowl', text: 'some more rice' },
+    ]);
+  });
+
+  test('empty when everything resolves or nothing is planned', async () => {
+    const list = await client.get<ShoppingList>('/api/shopping-list?today=2026-11-23');
+    expect(list.body.unresolved).toEqual([]);
+  });
+});

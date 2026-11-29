@@ -27,6 +27,9 @@ function kitchenServer() {
     extras: [],
     coveredUntil: addDays(today(), 1),
     daysUntilShopping: 2,
+    unresolved: [
+      { recipeId: '00000000-0000-4000-8000-000000000d01', recipeName: 'Rice bowl', text: 'salt' },
+    ],
   };
   const server = new FakeServer()
     .on('GET', '/diary', () => ({
@@ -77,6 +80,10 @@ test('the kitchen panel shows today and the shopping forecast; ticking records a
   const list = within(screen.getByRole('list', { name: 'Shopping list' }));
   expect(list.getByText('Rice')).toBeVisible();
   expect(list.getByText('250 g')).toBeVisible();
+  // Ingredients the list can't count are shown separately.
+  await user.click(screen.getByText(/Not on the list: 1 ingredient/));
+  const unresolved = within(screen.getByRole('list', { name: 'Ingredients not on the list' }));
+  expect(unresolved.getByText('salt')).toBeVisible();
 
   await user.click(list.getByRole('button', { name: 'Bought Rice' }));
   expect(await screen.findByText('Nothing to buy for the planned meals.')).toBeVisible();

@@ -234,5 +234,10 @@ export const shoppingList = z.object({
   coveredUntil: isoDate.nullable(),
   /** Days from today until something runs out (0 = shop today). */
   daysUntilShopping: z.number().int().nullable(),
+  /**
+   * Ingredients of planned meals that can't be on the list: no linked food, or no amount
+   * that turns into grams. Shown so they can be bought by hand.
+   */
+  unresolved: z.array(z.object({ recipeId: id, recipeName: z.string(), text: z.string() })),
 });
 export type ShoppingList = z.infer<typeof shoppingList>;
