@@ -344,7 +344,7 @@ export const units = pgTable(
   (t) => [uniqueIndex('units_household_name_unique').on(t.householdId, sql`lower(${t.name})`)],
 );
 
-/** Recipes scheduled on a day. Shared by the household. */
+/** Recipes (or notes) scheduled on a day. Shared by the household. */
 export const mealPlanEntries = pgTable(
   'meal_plan_entries',
   {
@@ -352,9 +352,9 @@ export const mealPlanEntries = pgTable(
     householdId: householdOwned(),
     date: date({ mode: 'string' }).notNull(),
     meal: mealEnum().notNull(),
-    recipeId: uuid()
-      .notNull()
-      .references(() => recipes.id, { onDelete: 'cascade' }),
+    /** Null for entries that are only a label ("leftovers"). */
+    recipeId: uuid().references(() => recipes.id, { onDelete: 'cascade' }),
+    label: text().notNull().default(''),
     servings: real().notNull(),
     createdAt: createdAt(),
   },

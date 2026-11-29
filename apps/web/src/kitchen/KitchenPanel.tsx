@@ -126,7 +126,7 @@ function TodayTab({ entries }: { entries: MealPlanEntry[] }) {
   const api = useApi();
   const invalidate = useInvalidateKitchen();
   const log = useMutation({
-    mutationFn: (entry: MealPlanEntry) =>
+    mutationFn: (entry: MealPlanEntry & { recipeId: string }) =>
       api.diary.save({
         id: newId(),
         date: entry.date,
@@ -142,25 +142,35 @@ function TodayTab({ entries }: { entries: MealPlanEntry[] }) {
   }
   return (
     <ul className="vt-list">
-      {entries.map((entry) => (
-        <li key={entry.id} className="vt-list__item">
-          <span className="vt-list__main">
-            <Link
-              to="/kitchen/recipes/$recipeId"
-              params={{ recipeId: entry.recipeId }}
-              className="vt-accent"
-            >
-              {entry.recipeName}
-            </Link>
-            <span className="vt-list__sub">
-              {planMealLabels[entry.meal]} · cook {formatNumber(entry.servings)} servings
+      {entries.map(({ recipeId, ...entry }) =>
+        recipeId ? (
+          <li key={entry.id} className="vt-list__item">
+            <span className="vt-list__main">
+              <Link to="/kitchen/recipes/$recipeId" params={{ recipeId }} className="vt-accent">
+                {entry.recipeName}
+              </Link>
+              <span className="vt-list__sub">
+                {planMealLabels[entry.meal]} · cook {formatNumber(entry.servings)} servings
+              </span>
             </span>
-          </span>
-          <Button variant="secondary" busy={log.isPending} onClick={() => log.mutate(entry)}>
-            Log 1 serving
-          </Button>
-        </li>
-      ))}
+            <Button
+              variant="secondary"
+              busy={log.isPending}
+              onClick={() => log.mutate({ ...entry, recipeId })}
+            >
+              Log 1 serving
+            </Button>
+          </li>
+        ) : (
+          // A note such as "leftovers": nothing to open or log.
+          <li key={entry.id} className="vt-list__item">
+            <span className="vt-list__main">
+              <span>{entry.label}</span>
+              <span className="vt-list__sub">{planMealLabels[entry.meal]}</span>
+            </span>
+          </li>
+        ),
+      )}
       <ErrorMessage error={log.error} />
     </ul>
   );

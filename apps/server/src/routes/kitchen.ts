@@ -145,15 +145,21 @@ export function kitchenRoutes() {
     const input = await readBody(c, mealPlanEntryInput);
     if (input.id !== id) fail(400, 'id_mismatch');
     const householdId = c.var.user.householdId;
-    const [recipe] = await c.var.db
-      .select({ name: recipes.name })
-      .from(recipes)
-      .where(and(eq(recipes.id, input.recipeId), eq(recipes.householdId, householdId)));
-    if (!recipe) fail(400, 'unknown_recipe', 'Recipe not found');
+    const recipeId = input.recipeId ?? null;
+    let recipeName = input.label;
+    if (recipeId) {
+      const [recipe] = await c.var.db
+        .select({ name: recipes.name })
+        .from(recipes)
+        .where(and(eq(recipes.id, recipeId), eq(recipes.householdId, householdId)));
+      if (!recipe) fail(400, 'unknown_recipe', 'Recipe not found');
+      recipeName = recipe.name;
+    }
     const fields = {
       date: input.date,
       meal: input.meal,
-      recipeId: input.recipeId,
+      recipeId,
+      label: input.label,
       servings: input.servings,
     };
     const [row] = await c.var.db
@@ -166,7 +172,7 @@ export function kitchenRoutes() {
       })
       .returning();
     if (!row) fail(409, 'id_conflict');
-    return c.json({ ...input, recipeName: recipe.name } satisfies MealPlanEntry);
+    return c.json({ ...input, recipeId, recipeName } satisfies MealPlanEntry);
   });
 
   app.delete('/meal-plan/:id', async (c) => {
@@ -253,7 +259,8 @@ export function kitchenRoutes() {
     const plannedMeals = plan
       .filter((p) => !loggedMeals.has(`${p.date}|${p.recipeId}`))
       .flatMap((p) => {
-        const recipe = recipesById.get(p.recipeId);
+        // Label-only entries ("leftovers") need nothing from the shop.
+        const recipe = p.recipeId ? recipesById.get(p.recipeId) : undefined;
         return recipe
           ? [{ date: p.date, ingredients: scaledIngredients(recipe, p.servings, lookup) }]
           : [];

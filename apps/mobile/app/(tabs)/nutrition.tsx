@@ -54,24 +54,31 @@ export default function NutritionTab() {
             <ListRow
               key={p.id}
               title={p.recipeName}
-              subtitle={`${planMealLabels[p.meal]} · ${p.servings} servings`}
+              subtitle={
+                p.recipeId
+                  ? `${planMealLabels[p.meal]} · ${p.servings} servings`
+                  : planMealLabels[p.meal]
+              }
               right={
-                <Button
-                  title="Log 1"
-                  variant="secondary"
-                  accessibilityLabel={`Log one serving of ${p.recipeName}`}
-                  onPress={async () => {
-                    const id = newId();
-                    await write('PUT', `/diary/${id}`, {
-                      id,
-                      date,
-                      meal: diaryMealFor(p.meal),
-                      recipeId: p.recipeId,
-                      quantity: { servings: 1 },
-                    });
-                    refresh();
-                  }}
-                />
+                // Notes such as "leftovers" have nothing to log.
+                p.recipeId && (
+                  <Button
+                    title="Log 1"
+                    variant="secondary"
+                    accessibilityLabel={`Log one serving of ${p.recipeName}`}
+                    onPress={async () => {
+                      const id = newId();
+                      await write('PUT', `/diary/${id}`, {
+                        id,
+                        date,
+                        meal: diaryMealFor(p.meal),
+                        recipeId: p.recipeId,
+                        quantity: { servings: 1 },
+                      });
+                      refresh();
+                    }}
+                  />
+                )
               }
             />
           ))}

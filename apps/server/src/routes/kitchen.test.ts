@@ -347,3 +347,98 @@ describe('meal slots', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('plan entries without a recipe', () => {
+  test('a label instead of a recipe; exactly one of the two', async () => {
+    const id = randomUUID();
+    const saved = await client.put<MealPlanEntry>(`/api/meal-plan/${id}`, {
+      id,
+      date: '2026-11-24',
+      meal: 'lunch',
+      label: 'Leftovers',
+      servings: 1,
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({
+      recipeId: null,
+      label: 'Leftovers',
+      recipeName: 'Leftovers',
+    });
+    const plan = await client.get<MealPlanEntry[]>('/api/meal-plan?from=2026-11-24&to=2026-11-24');
+    expect(plan.body).toEqual([
+      {
+        id,
+        date: '2026-11-24',
+        meal: 'lunch',
+        recipeId: null,
+        label: 'Leftovers',
+        servings: 1,
+        recipeName: 'Leftovers',
+      },
+    ]);
+
+    const bowl = await recipe({ ingredients: [] });
+    const both = randomUUID();
+    const res = await client.put(`/api/meal-plan/${both}`, {
+      id: both,
+      date: '2026-11-24',
+      meal: 'dinner',
+      recipeId: bowl.id,
+      label: 'Leftovers',
+      servings: 1,
+    });
+    expect(res.status).toBe(400);
+    const neither = await client.put(`/api/meal-plan/${both}`, {
+      id: both,
+      date: '2026-11-24',
+      meal: 'dinner',
+      servings: 1,
+    });
+    expect(neither.status).toBe(400);
+
+    // Recipe entries come back with an empty label.
+    await plan2(bowl.id);
+    const all = await client.get<MealPlanEntry[]>('/api/meal-plan?from=2026-11-25&to=2026-11-25');
+    expect(all.body[0]).toMatchObject({ recipeId: bowl.id, label: '', recipeName: 'Rice bowl' });
+  });
+
+  test('the shopping list skips label entries, and rules leave their slot alone', async () => {
+    const rice = await food('Rice', 350);
+    const bowl = await recipe({ ingredients: [{ foodId: rice, text: 'rice', grams: 200 }] });
+    const id = randomUUID();
+    await client.put(`/api/meal-plan/${id}`, {
+      id,
+      date: '2026-11-23',
+      meal: 'dinner',
+      label: 'Eating out',
+      servings: 1,
+    });
+    await plan('2026-11-24', bowl.id);
+    const list = await client.get<ShoppingList>('/api/shopping-list?today=2026-11-23');
+    expect(list.status).toBe(200);
+    expect(list.body.items).toEqual([expect.objectContaining({ foodId: rice, gramsNeeded: 200 })]);
+
+    const ruleId = randomUUID();
+    await client.put(`/api/meal-plan/rules/${ruleId}`, {
+      id: ruleId,
+      dayOfWeek: 1,
+      meal: 'dinner',
+    });
+    const applied = await client.post<{ created: number; skipped: number }>(
+      '/api/meal-plan/apply-rules',
+      { from: '2026-11-23', until: '2026-11-24' },
+    );
+    expect(applied.body).toMatchObject({ created: 0, skipped: 1 });
+  });
+});
+
+async function plan2(recipeId: string) {
+  const id = randomUUID();
+  await client.put(`/api/meal-plan/${id}`, {
+    id,
+    date: '2026-11-25',
+    meal: 'dinner',
+    recipeId,
+    servings: 2,
+  });
+}

@@ -96,7 +96,7 @@ export async function unknownCategories(db: Database, householdId: string, ids: 
   return unique.filter((id) => !known.has(id));
 }
 
-/** Stored plan entries between `from` and `to` (inclusive), with the recipe name. */
+/** Stored plan entries between `from` and `to` (inclusive), with the recipe name (or label). */
 export async function listPlanEntries(
   db: Database,
   householdId: string,
@@ -106,7 +106,7 @@ export async function listPlanEntries(
   const rows = await db
     .select({ entry: mealPlanEntries, recipeName: recipes.name })
     .from(mealPlanEntries)
-    .innerJoin(recipes, eq(recipes.id, mealPlanEntries.recipeId))
+    .leftJoin(recipes, eq(recipes.id, mealPlanEntries.recipeId))
     .where(
       and(
         eq(mealPlanEntries.householdId, householdId),
@@ -120,8 +120,9 @@ export async function listPlanEntries(
     date: entry.date,
     meal: entry.meal,
     recipeId: entry.recipeId,
+    label: entry.label,
     servings: entry.servings,
-    recipeName,
+    recipeName: recipeName ?? entry.label,
   }));
 }
 

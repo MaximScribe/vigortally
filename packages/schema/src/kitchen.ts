@@ -94,15 +94,29 @@ export type Recipe = z.infer<typeof recipe>;
 
 export const importRecipeInput = z.object({ url: z.url() });
 
-export const mealPlanEntryInput = z.object({
+const mealPlanEntryFields = z.object({
   id,
   date: isoDate,
   meal: planMeal,
-  recipeId: id,
+  /** The recipe to cook. Leave out (or null) for a note such as "leftovers". */
+  recipeId: id.nullable().optional(),
+  /** Free text for entries without a recipe. */
+  label: z.string().trim().max(120).default(''),
   servings: z.number().positive().max(100),
 });
-export type MealPlanEntryInput = z.infer<typeof mealPlanEntryInput>;
-export const mealPlanEntry = mealPlanEntryInput.extend({ recipeName: z.string() });
+
+/** A plan entry: either a recipe or a label, never both. */
+export const mealPlanEntryInput = mealPlanEntryFields.refine(
+  (entry) => Boolean(entry.recipeId) !== Boolean(entry.label),
+  { message: 'Give exactly one of recipeId or label', path: ['recipeId'] },
+);
+export type MealPlanEntryInput = z.input<typeof mealPlanEntryInput>;
+export const mealPlanEntry = mealPlanEntryFields.extend({
+  recipeId: id.nullable(),
+  label: z.string(),
+  /** The recipe's name, or the label for entries without a recipe. */
+  recipeName: z.string(),
+});
 export type MealPlanEntry = z.infer<typeof mealPlanEntry>;
 
 // ---- recurring plan rules ---------------------------------------------------------------

@@ -144,6 +144,7 @@ export function planFromRules(input: PlanFromRulesInput): RulePlan {
         date,
         meal: rule.meal as PlanItem['meal'],
         recipeId: recipe.id,
+        label: '',
         servings: rule.servings ?? recipe.servings,
         recipeName: recipe.name,
         source: 'rule',
