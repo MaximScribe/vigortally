@@ -28,6 +28,8 @@ export const testProfile: Profile = {
   units: 'metric',
   shoppingDay: 6,
   targets: { kcal: 2200, protein: 140, carbs: 250, fat: 70, waterMl: 2500 },
+  body: null,
+  onboarding: 'done',
 };
 
 /**

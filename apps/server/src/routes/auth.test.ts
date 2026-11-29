@@ -118,6 +118,32 @@ describe('profile', () => {
     expect(targetsOnly.body).toMatchObject({ shoppingDay: 2, targets: { kcal: 1800, fat: 60 } });
   });
 
+  test('new accounts start with onboarding pending and store the answers', async () => {
+    const client = await setUpAdmin(ctx.app);
+    const before = await client.get<{ profile: Profile }>('/api/me');
+    expect(before.body.profile).toMatchObject({ onboarding: 'pending', body: null });
+
+    const body = {
+      sex: 'female',
+      birthYear: 1994,
+      heightCm: 168,
+      activityLevel: 'moderate',
+      goal: 'lose',
+      targetWeightKg: 62,
+      paceKgPerWeek: 0.5,
+    } as const;
+    const res = await client.patch<Profile>('/api/me/profile', {
+      body,
+      onboarding: 'done',
+      targets: { kcal: 1900, protein: 124, carbs: 220, fat: 53, waterMl: 2500 },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ onboarding: 'done', body, targets: { kcal: 1900 } });
+
+    const invalid = await client.patch('/api/me/profile', { body: { ...body, heightCm: 20 } });
+    expect(invalid.status).toBe(400);
+  });
+
   test('password change signs out other sessions', async () => {
     const first = await setUpAdmin(ctx.app);
     const second = new TestClient(ctx.app);
