@@ -9,8 +9,32 @@ export const ingredient = z.object({
   text: z.string().trim().min(1).max(200),
   /** Amount in grams, needed for nutrition and the shopping list. */
   grams: z.number().positive().max(100000).nullable().default(null),
+  /**
+   * Structured amount ("1" + tbsp). Used for grams when `grams` is null: through the food's
+   * serving of the same name, else the unit's default. Optional; older clients omit it.
+   */
+  quantity: z.number().positive().max(100000).nullable().optional(),
+  unitId: id.nullable().optional(),
 });
 export type Ingredient = z.infer<typeof ingredient>;
+
+/** An ingredient as returned with a recipe. */
+export const recipeIngredient = ingredient.extend({
+  /** `grams`, or the grams worked out from quantity and unit; null when untracked. */
+  resolvedGrams: z.number().nullable(),
+});
+export type RecipeIngredient = z.infer<typeof recipeIngredient>;
+
+/** A unit for ingredient amounts, shared by the household. */
+export const unitInput = z.object({
+  id,
+  name: z.string().trim().min(1).max(30),
+  /** Grams per unit when the food has no serving of this name; null = no default. */
+  gramsDefault: z.number().positive().max(100000).nullable().default(null),
+});
+export type UnitInput = z.input<typeof unitInput>;
+export const unit = unitInput;
+export type Unit = z.infer<typeof unit>;
 
 export const recipeInput = z.object({
   id,
@@ -24,6 +48,7 @@ export const recipeInput = z.object({
 export type RecipeInput = z.input<typeof recipeInput>;
 
 export const recipe = recipeInput.extend({
+  ingredients: z.array(recipeIngredient),
   /** Per serving, from linked ingredients. */
   nutritionPerServing: nutrients,
   /** False when some ingredients are not linked to a food or have no amount. */

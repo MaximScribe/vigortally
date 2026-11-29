@@ -1,5 +1,8 @@
 import { recipeNutrition } from '@vigortally/core';
 import type { Food, Ingredient, RecipeInput } from '@vigortally/schema';
+
+/** An ingredient being edited; `resolvedGrams` comes from the server (quantity × unit). */
+type DraftIngredient = Ingredient & { resolvedGrams?: number | null };
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Link2, Plus, Trash2 } from 'lucide-react';
@@ -51,7 +54,7 @@ interface Draft {
   id: string;
   name: string;
   servings: string;
-  ingredients: Ingredient[];
+  ingredients: DraftIngredient[];
   instructions: string;
   tags: string;
   sourceUrl: string | null;
@@ -69,6 +72,10 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
       foodId: i.foodId ?? null,
       text: i.text,
       grams: i.grams ?? null,
+      // Kept as they are, so saving here doesn't drop amounts set elsewhere (an import).
+      quantity: i.quantity ?? null,
+      unitId: i.unitId ?? null,
+      resolvedGrams: 'resolvedGrams' in i ? (i.resolvedGrams as number | null) : null,
     })),
     instructions: initial.instructions ?? '',
     tags: (initial.tags ?? []).join(', '),
@@ -86,7 +93,7 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
   const nutrition = recipeNutrition(
     draft.ingredients.map((i) => ({
       per100g: i.foodId ? (foodsById.get(i.foodId)?.per100g ?? null) : null,
-      grams: i.grams,
+      grams: i.grams ?? i.resolvedGrams ?? null,
     })),
     servings > 0 ? servings : 1,
   );
@@ -99,7 +106,7 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
   const save = useMutation({ mutationFn: api.recipes.save, onSuccess: done });
   const remove = useMutation({ mutationFn: api.recipes.remove, onSuccess: done });
 
-  const setIngredient = (index: number, patch: Partial<Ingredient>) =>
+  const setIngredient = (index: number, patch: Partial<DraftIngredient>) =>
     setDraft((d) => ({
       ...d,
       ingredients: d.ingredients.map((ing, i) => (i === index ? { ...ing, ...patch } : ing)),
@@ -168,6 +175,11 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
                 label="Amount"
                 inputMode="decimal"
                 suffix="g"
+                placeholder={
+                  ingredient.resolvedGrams != null
+                    ? `≈ ${formatNumber(ingredient.resolvedGrams)}`
+                    : ''
+                }
                 value={ingredient.grams ?? ''}
                 onChange={(e) => {
                   const n = Number(e.target.value.replace(',', '.'));
@@ -262,7 +274,7 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
               servings,
               ingredients: draft.ingredients
                 .filter((i) => i.text.trim())
-                .map((i) => ({ ...i, text: i.text.trim() })),
+                .map(({ resolvedGrams: _resolved, ...i }) => ({ ...i, text: i.text.trim() })),
               instructions: draft.instructions.trim(),
               tags: draft.tags
                 .split(',')

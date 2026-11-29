@@ -10,6 +10,7 @@ import { deviceRoutes } from './routes/devices';
 import { exportRoutes } from './routes/export';
 import { kitchenRoutes, resolveRecipe } from './routes/kitchen';
 import { mealPlanRuleRoutes } from './routes/mealPlanRules';
+import { unitRoutes } from './routes/units';
 import { nutritionRoutes } from './routes/nutrition';
 import { statsRoutes } from './routes/stats';
 
@@ -70,6 +71,7 @@ export function createApp(deps: AppDeps) {
   api.route('/', activityRoutes());
   api.route('/', nutritionRoutes(resolveRecipe));
   api.route('/', mealPlanRuleRoutes());
+  api.route('/', unitRoutes());
   api.route('/', kitchenRoutes());
   api.route('/', statsRoutes());
   api.route('/', deviceRoutes());

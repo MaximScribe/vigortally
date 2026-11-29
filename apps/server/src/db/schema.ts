@@ -284,6 +284,19 @@ export const recipes = pgTable(
   (t) => [index('recipes_household_idx').on(t.householdId)],
 );
 
+/** Units for ingredient amounts ("tbsp"). Names are unique per household, ignoring case. */
+export const units = pgTable(
+  'units',
+  {
+    id: uuid().primaryKey(),
+    householdId: householdOwned(),
+    name: text().notNull(),
+    gramsDefault: real(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('units_household_name_unique').on(t.householdId, sql`lower(${t.name})`)],
+);
+
 /** Recipes scheduled on a day. Shared by the household. */
 export const mealPlanEntries = pgTable(
   'meal_plan_entries',
