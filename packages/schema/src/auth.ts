@@ -53,23 +53,41 @@ export type ChangePasswordInput = z.infer<typeof changePasswordInput>;
 export const setupStatus = z.object({ setupRequired: z.boolean() });
 export type SetupStatus = z.infer<typeof setupStatus>;
 
+const targetFields = {
+  kcal: z.number().int().min(0).max(10000),
+  protein: z.number().min(0).max(1000),
+  carbs: z.number().min(0).max(2000),
+  fat: z.number().min(0).max(1000),
+  waterMl: z.number().int().min(0).max(10000),
+};
+const shoppingDay = z.number().int().min(0).max(6);
+
 /** Personal settings stored with the user. */
 export const profile = z.object({
   units: unitSystem.default('metric'),
   /** 0 = Sunday … 6 = Saturday. The shopping list plans up to this day. */
-  shoppingDay: z.number().int().min(0).max(6).default(6),
+  shoppingDay: shoppingDay.default(6),
   targets: z
     .object({
-      kcal: z.number().int().min(0).max(10000).default(2200),
-      protein: z.number().min(0).max(1000).default(140),
-      carbs: z.number().min(0).max(2000).default(250),
-      fat: z.number().min(0).max(1000).default(70),
-      waterMl: z.number().int().min(0).max(10000).default(2500),
+      kcal: targetFields.kcal.default(2200),
+      protein: targetFields.protein.default(140),
+      carbs: targetFields.carbs.default(250),
+      fat: targetFields.fat.default(70),
+      waterMl: targetFields.waterMl.default(2500),
     })
     .prefault({}),
 });
 export type Profile = z.infer<typeof profile>;
-export const profileInput = profile.partial();
+
+/**
+ * A partial profile update. Unlike `profile.partial()`, it has no defaults, so fields the
+ * update doesn't mention stay as they are.
+ */
+export const profileInput = z.object({
+  units: unitSystem.optional(),
+  shoppingDay: shoppingDay.optional(),
+  targets: z.object(targetFields).partial().optional(),
+});
 export type ProfileInput = z.input<typeof profileInput>;
 
 export const device = z.object({
