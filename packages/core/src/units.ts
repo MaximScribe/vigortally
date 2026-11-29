@@ -18,6 +18,13 @@ export function displayWeight(kg: number, units: UnitSystem): { value: number; u
     : { value: Math.round(kg * 10) / 10, unit: 'kg' };
 }
 
+/** A weekly weight-change pace; keeps quarter kilograms (0.25 kg) intact. */
+export function displayPace(kg: number, units: UnitSystem): { value: number; unit: string } {
+  return units === 'imperial'
+    ? { value: Math.round(kgToLb(kg) * 10) / 10, unit: 'lb' }
+    : { value: Math.round(kg * 100) / 100, unit: 'kg' };
+}
+
 /** Converts a weight the user typed in their unit back to kg. */
 export function inputWeightToKg(value: number, units: UnitSystem): number {
   return units === 'imperial' ? lbToKg(value) : value;

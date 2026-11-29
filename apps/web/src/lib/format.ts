@@ -1,4 +1,5 @@
-import { today as todayIso, addDays } from '@vigortally/core';
+import type { UnitSystem } from '@vigortally/schema';
+import { today as todayIso, addDays, displayPace } from '@vigortally/core';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -47,4 +48,10 @@ export function fromDateTimeLocal(value: string): string {
 
 export function formatNumber(value: number, digits = 1): string {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(value);
+}
+
+/** A weekly weight-change pace, e.g. "0.25 kg" or "0.6 lb". */
+export function paceText(kg: number, units: UnitSystem): string {
+  const pace = displayPace(kg, units);
+  return `${pace.value} ${pace.unit}`;
 }

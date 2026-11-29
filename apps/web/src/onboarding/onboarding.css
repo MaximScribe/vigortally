@@ -1,0 +1,172 @@
+/* ---- onboarding screen ------------------------------------------------------- */
+
+.vt-onboarding {
+  display: flex;
+  justify-content: center;
+  min-height: 100%;
+  padding: var(--vt-space-xl) var(--vt-screen-gutter) var(--vt-space-xxxl);
+}
+
+.vt-onboarding > .vt-wizard {
+  max-width: 480px;
+}
+
+/* ---- wizard -------------------------------------------------------------------- */
+
+.vt-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vt-space-lg);
+  width: 100%;
+}
+
+.vt-wizard p {
+  margin: 0;
+}
+
+.vt-wizard__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vt-space-sm);
+}
+
+.vt-wizard__progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--vt-min-touch-target);
+}
+
+.vt-wizard__bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--vt-color-surface-raised);
+  overflow: hidden;
+}
+
+.vt-wizard__bar > div {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--vt-color-accent);
+  transition: width 200ms ease;
+}
+
+.vt-wizard__actions {
+  display: flex;
+  gap: var(--vt-space-md);
+}
+
+.vt-wizard__actions > .vt-button {
+  flex: 1;
+}
+
+.vt-wizard .vt-segmented__option {
+  padding: var(--vt-space-xs) var(--vt-space-sm);
+  text-align: center;
+}
+
+/* ---- activity cards ---------------------------------------------------------- */
+
+.vt-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vt-space-sm);
+}
+
+.vt-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--vt-min-touch-target);
+  padding: var(--vt-space-md) var(--vt-space-lg);
+  border: 1px solid var(--vt-color-border);
+  border-radius: var(--vt-radius-md);
+  background: var(--vt-color-surface);
+  color: var(--vt-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vt-choice-card[aria-checked='true'] {
+  border-color: var(--vt-color-accent);
+  box-shadow: inset 0 0 0 1px var(--vt-color-accent);
+}
+
+.vt-choice-card__label {
+  font-weight: 600;
+}
+
+.vt-choice-card__hint {
+  color: var(--vt-color-text-muted);
+  font-size: var(--vt-text-body-small-size);
+  line-height: var(--vt-text-body-small-line-height);
+}
+
+/* ---- calculated plan ----------------------------------------------------------- */
+
+.vt-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vt-space-md);
+}
+
+.vt-plan__kcal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--vt-space-xs);
+}
+
+.vt-plan__number {
+  font-size: var(--vt-text-display-size);
+  line-height: var(--vt-text-display-line-height);
+  font-weight: var(--vt-text-display-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.vt-plan__macros {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--vt-space-sm);
+}
+
+.vt-plan__macro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vt-space-xs);
+  padding: var(--vt-space-md);
+}
+
+.vt-plan__macro-name {
+  display: flex;
+  align-items: center;
+  gap: var(--vt-space-xs);
+  color: var(--vt-color-text-muted);
+  font-size: var(--vt-text-body-small-size);
+}
+
+.vt-plan__macro-value {
+  font-size: var(--vt-text-title-size);
+  font-weight: var(--vt-text-title-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.vt-plan__swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 3px;
+}
+
+.vt-plan__swatch--protein {
+  background: var(--vt-color-macro-protein);
+}
+
+.vt-plan__swatch--carbs {
+  background: var(--vt-color-macro-carbs);
+}
+
+.vt-plan__swatch--fat {
+  background: var(--vt-color-macro-fat);
+}

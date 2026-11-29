@@ -17,7 +17,15 @@ All notable changes to VigorTally are documented here. The format follows
     docker run --rm -v vigortally_vigortally-data:/data -v "$PWD/data":/old alpine sh -c 'cp -a /old/. /data/ && chown -R 1000:1000 /data'
     ```
 
+- Saving one profile setting (for example the units) no longer resets the others, such as the shopping day or the targets, to their defaults.
+
 ### Added
+
+- **Onboarding**:
+  - New accounts answer a few questions (body, weight goal, pace, activity level).
+  - VigorTally calculates daily calories, macros and water from the answers and logs the current weight as the first weigh-in.
+  - It can be skipped. Accounts that existed before see it once at their next sign-in.
+- **Recalculate targets** in Profile & goals, starting from the stored answers and the latest weigh-in.
 
 - A `docker/.env.example` for `PUBLIC_URL`, the host port, the time zone and the Postgres password.
 - A step-by-step Docker Compose guide in the README, with update and backup commands.

@@ -62,6 +62,34 @@ const targetFields = {
 };
 const shoppingDay = z.number().int().min(0).max(6);
 
+/** Sex for the energy formula; `unspecified` uses the average of both. */
+export const sex = z.enum(['female', 'male', 'unspecified']);
+export type Sex = z.infer<typeof sex>;
+
+export const activityLevel = z.enum(['sedentary', 'light', 'moderate', 'active', 'very_active']);
+export type ActivityLevel = z.infer<typeof activityLevel>;
+
+export const weightGoal = z.enum(['lose', 'maintain', 'gain']);
+export type WeightGoal = z.infer<typeof weightGoal>;
+
+/** Answers from onboarding, used to calculate the daily targets. */
+export const bodyProfile = z.object({
+  sex,
+  birthYear: z.number().int().min(1900).max(2100),
+  heightCm: z.number().min(100).max(250),
+  activityLevel,
+  goal: weightGoal,
+  /** Null when maintaining. */
+  targetWeightKg: z.number().min(20).max(400).nullable(),
+  /** Planned change per week; 0 when maintaining. */
+  paceKgPerWeek: z.number().min(0).max(1),
+});
+export type BodyProfile = z.infer<typeof bodyProfile>;
+
+/** `pending` shows onboarding after sign-in; `skipped` and `done` don't. */
+export const onboardingState = z.enum(['pending', 'skipped', 'done']);
+export type OnboardingState = z.infer<typeof onboardingState>;
+
 /** Personal settings stored with the user. */
 export const profile = z.object({
   units: unitSystem.default('metric'),
@@ -76,6 +104,8 @@ export const profile = z.object({
       waterMl: targetFields.waterMl.default(2500),
     })
     .prefault({}),
+  body: bodyProfile.nullable().default(null),
+  onboarding: onboardingState.default('pending'),
 });
 export type Profile = z.infer<typeof profile>;
 
@@ -87,6 +117,9 @@ export const profileInput = z.object({
   units: unitSystem.optional(),
   shoppingDay: shoppingDay.optional(),
   targets: z.object(targetFields).partial().optional(),
+  /** Replaces the stored answers as a whole. */
+  body: bodyProfile.nullable().optional(),
+  onboarding: onboardingState.optional(),
 });
 export type ProfileInput = z.input<typeof profileInput>;
 

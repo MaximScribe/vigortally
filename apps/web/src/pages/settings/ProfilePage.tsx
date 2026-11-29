@@ -1,12 +1,35 @@
-import type { Profile } from '@vigortally/schema';
+import { displayWeight } from '@vigortally/core';
+import type { BodyProfile, Profile, UnitSystem } from '@vigortally/schema';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useApi } from '../../api/ApiProvider';
 import { meQueryKey, useMe } from '../../auth/AuthGate';
 import { Button, ErrorMessage, Form, SelectField, TextField } from '../../components/forms';
 import { Page, Section } from '../../components/Page';
+import { paceText } from '../../lib/format';
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const activityLabels: Record<BodyProfile['activityLevel'], string> = {
+  sedentary: 'mostly sitting',
+  light: 'lightly active',
+  moderate: 'moderately active',
+  active: 'very active',
+  very_active: 'extremely active',
+};
+
+function describeBody(body: BodyProfile, units: UnitSystem): string {
+  const weight = (kg: number) => {
+    const w = displayWeight(kg, units);
+    return `${w.value} ${w.unit}`;
+  };
+  const goal =
+    body.goal === 'maintain' || body.targetWeightKg === null
+      ? 'Maintaining your weight'
+      : `${body.goal === 'lose' ? 'Losing' : 'Gaining'} ${paceText(body.paceKgPerWeek, units)} a week towards ${weight(body.targetWeightKg)}`;
+  return `${goal}, ${activityLabels[body.activityLevel]}.`;
+}
 
 export function ProfilePage() {
   const api = useApi();
@@ -34,6 +57,19 @@ export function ProfilePage() {
         <p className="vt-muted" style={{ margin: 0 }}>
           {me.user.email} · {me.user.role === 'admin' ? 'Admin' : 'Member'}
         </p>
+      </Section>
+
+      <Section label="Body & goal">
+        <div className="vt-card vt-form">
+          <p className="vt-muted" style={{ margin: 0 }}>
+            {me.profile.body
+              ? describeBody(me.profile.body, me.profile.units)
+              : 'Answer a few questions about your body, goal and activity to calculate your daily targets.'}
+          </p>
+          <Link to="/settings/targets" className="vt-button vt-button--secondary">
+            {me.profile.body ? 'Recalculate targets' : 'Calculate targets'}
+          </Link>
+        </div>
       </Section>
 
       <Form onSubmit={() => save.mutate(draft)}>
