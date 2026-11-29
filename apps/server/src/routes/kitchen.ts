@@ -34,7 +34,7 @@ import { fail, notFound } from '../http/errors';
 import { pathId } from '../http/params';
 import { readBody, readQuery } from '../http/validate';
 import { listPlanEntries, loadFoodData, unknownUnits } from '../lib/kitchenData';
-import { scaledIngredients, withNutrition } from '../lib/recipes';
+import { recipeColumns, scaledIngredients, withNutrition } from '../lib/recipes';
 import { fetchRecipe, isAllowedUrl } from '../lib/recipeImport';
 import type { RecipeResolver } from './nutrition';
 
@@ -84,20 +84,13 @@ export function kitchenRoutes() {
     if (missingUnits.length > 0) {
       fail(400, 'unknown_unit', `Unit not found: ${missingUnits.join(', ')}`);
     }
-    const fields = {
-      name: input.name,
-      servings: input.servings,
-      ingredients: input.ingredients,
-      instructions: input.instructions,
-      tags: input.tags,
-      sourceUrl: input.sourceUrl,
-    };
+    const columns = recipeColumns(input);
     const [row] = await c.var.db
       .insert(recipes)
-      .values({ id, householdId, createdBy: c.var.user.id, ...fields })
+      .values({ id, householdId, createdBy: c.var.user.id, ...columns.insert })
       .onConflictDoUpdate({
         target: recipes.id,
-        set: { ...fields, updatedAt: new Date() },
+        set: { ...columns.update, updatedAt: new Date() },
         setWhere: eq(recipes.householdId, householdId),
       })
       .returning();

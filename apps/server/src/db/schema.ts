@@ -278,6 +278,8 @@ export const recipes = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     sourceUrl: text(),
+    /** Nutrition per serving stated directly; wins over the linked ingredients. */
+    nutritionOverride: jsonb().$type<Nutrients>(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

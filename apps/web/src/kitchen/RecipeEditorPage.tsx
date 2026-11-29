@@ -97,6 +97,9 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
     })),
     servings > 0 ? servings : 1,
   );
+  // Nutrition stated by the recipe (an import) wins over the linked ingredients.
+  const override = initial.nutritionOverride ?? null;
+  const perServing = override ?? nutrition.perServing;
 
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ['recipes'] });
@@ -137,23 +140,28 @@ function Editor({ initial, isNew }: { initial: RecipeInput; isNew: boolean }) {
       <Section label="Per serving">
         <div className="vt-preview" aria-label="Nutrition per serving">
           <div>
-            <strong>{formatNumber(nutrition.perServing.kcal, 0)}</strong>
+            <strong>{formatNumber(perServing.kcal, 0)}</strong>
             <span>kcal</span>
           </div>
           <div>
-            <strong>{formatNumber(nutrition.perServing.protein)}</strong>
+            <strong>{formatNumber(perServing.protein)}</strong>
             <span>protein</span>
           </div>
           <div>
-            <strong>{formatNumber(nutrition.perServing.carbs)}</strong>
+            <strong>{formatNumber(perServing.carbs)}</strong>
             <span>carbs</span>
           </div>
           <div>
-            <strong>{formatNumber(nutrition.perServing.fat)}</strong>
+            <strong>{formatNumber(perServing.fat)}</strong>
             <span>fat</span>
           </div>
         </div>
-        {!nutrition.complete && draft.ingredients.length > 0 && (
+        {override && (
+          <p className="vt-muted" style={{ margin: 0 }}>
+            Nutrition as stated by the recipe, not worked out from the ingredients.
+          </p>
+        )}
+        {!override && !nutrition.complete && draft.ingredients.length > 0 && (
           <p className="vt-muted" style={{ margin: 0 }}>
             Some ingredients aren&apos;t linked to a food or have no amount in grams. They are left
             out of the nutrition and the shopping list.

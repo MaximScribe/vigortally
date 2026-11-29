@@ -44,14 +44,21 @@ export const recipeInput = z.object({
   instructions: z.string().max(20000).default(''),
   tags: z.array(z.string().trim().min(1).max(30)).max(20).default([]),
   sourceUrl: z.url().nullable().default(null),
+  /**
+   * Nutrition per serving stated directly (an import from a source without a food
+   * database). Takes precedence over the values from linked ingredients; null clears it.
+   * Left out, the stored value stays as it is.
+   */
+  nutritionOverride: nutrients.nullable().optional(),
 });
 export type RecipeInput = z.input<typeof recipeInput>;
 
 export const recipe = recipeInput.extend({
   ingredients: z.array(recipeIngredient),
-  /** Per serving, from linked ingredients. */
+  nutritionOverride: nutrients.nullable(),
+  /** Per serving: the override if set, else from linked ingredients. */
   nutritionPerServing: nutrients,
-  /** False when some ingredients are not linked to a food or have no amount. */
+  /** False when some ingredients are not linked to a food or have no amount (and no override). */
   nutritionComplete: z.boolean(),
 });
 export type Recipe = z.infer<typeof recipe>;

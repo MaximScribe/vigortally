@@ -102,6 +102,45 @@ describe('recipes', () => {
     expect(r.nutritionComplete).toBe(false);
   });
 
+  test('a stated nutrition override wins over linked ingredients', async () => {
+    const rice = await food('Rice', 350);
+    const override = { kcal: 620, protein: 42, carbs: 60, fat: 21 };
+    const r = await recipe({
+      ingredients: [
+        { foodId: rice, text: '200 g rice', grams: 200 },
+        { foodId: null, text: '250 g ground beef', grams: null },
+      ],
+      nutritionOverride: override,
+    });
+    expect(r).toMatchObject({
+      nutritionOverride: override,
+      nutritionPerServing: override,
+      nutritionComplete: true,
+    });
+
+    // The diary logs the stated values.
+    const d = randomUUID();
+    const logged = await client.put<DiaryEntry>(`/api/diary/${d}`, {
+      id: d,
+      date: '2026-11-23',
+      meal: 'dinner',
+      recipeId: r.id,
+      quantity: { servings: 2 },
+    });
+    expect(logged.body.nutrients).toMatchObject({ kcal: 1240, protein: 84 });
+
+    // Saving without the field (an older client) keeps it; null clears it.
+    const { nutritionOverride: _o, nutritionPerServing: _n, nutritionComplete: _c, ...rest } = r;
+    const kept = await client.put<Recipe>(`/api/recipes/${r.id}`, { ...rest, name: 'Renamed' });
+    expect(kept.body).toMatchObject({ name: 'Renamed', nutritionOverride: override });
+    const cleared = await client.put<Recipe>(`/api/recipes/${r.id}`, {
+      ...rest,
+      nutritionOverride: null,
+    });
+    expect(cleared.body).toMatchObject({ nutritionOverride: null, nutritionComplete: false });
+    expect(cleared.body.nutritionPerServing.kcal).toBe(350);
+  });
+
   test('imports a draft from a URL without saving it', async () => {
     const res = await client.post<RecipeInput>('/api/recipes/import', {
       url: 'https://recipes.example.com/chili',

@@ -1,6 +1,7 @@
 /** Recipe helpers shared by the kitchen and import routes. */
 import { recipeNutrition, resolveGrams, type GramLookup } from '@vigortally/core';
-import type { Recipe } from '@vigortally/schema';
+import type { Recipe, recipeInput } from '@vigortally/schema';
+import type { z } from 'zod';
 import type { Database } from '../db/client';
 import type { recipes } from '../db/schema';
 import { loadFoodData } from './kitchenData';
@@ -35,8 +36,10 @@ export async function withNutrition(
       instructions: row.instructions,
       tags: row.tags,
       sourceUrl: row.sourceUrl,
-      nutritionPerServing: nutrition.perServing,
-      nutritionComplete: nutrition.complete,
+      nutritionOverride: row.nutritionOverride,
+      // A stated value wins: the recipe's nutrition is then known, whatever is linked.
+      nutritionPerServing: row.nutritionOverride ?? nutrition.perServing,
+      nutritionComplete: row.nutritionOverride != null || nutrition.complete,
     };
   });
 }
@@ -48,4 +51,31 @@ export function scaledIngredients(recipe: RecipeRow, servings: number, lookup: G
     const grams = resolveGrams(i, lookup);
     return i.foodId && grams ? [{ foodId: i.foodId, grams: grams * factor }] : [];
   });
+}
+
+type ParsedRecipe = z.output<typeof recipeInput>;
+
+/**
+ * Columns to write for a recipe. Optional fields an older client leaves out are not part
+ * of `update`, so saving from such a client keeps what is stored.
+ */
+export function recipeColumns(input: ParsedRecipe) {
+  const always = {
+    name: input.name,
+    servings: input.servings,
+    ingredients: input.ingredients,
+    instructions: input.instructions,
+    tags: input.tags,
+    sourceUrl: input.sourceUrl,
+  };
+  const optional = {
+    nutritionOverride: input.nutritionOverride,
+  };
+  const given = Object.fromEntries(
+    Object.entries(optional).filter(([, value]) => value !== undefined),
+  ) as Partial<{ [K in keyof typeof optional]: Exclude<(typeof optional)[K], undefined> }>;
+  return {
+    insert: { ...always, nutritionOverride: input.nutritionOverride ?? null },
+    update: { ...always, ...given },
+  };
 }
