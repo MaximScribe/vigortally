@@ -1,18 +1,22 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { publicUser } from '../auth/sessions';
 import type { AppEnv } from '../context';
 import {
   activitySessions,
   activityTypes,
+  categories,
   dashboardWidgets,
   diaryEntries,
   exercises,
   foods,
   mealPlanEntries,
+  mealPlanRules,
   purchases,
+  recipeCategories,
   recipes,
   shoppingExtras,
+  units,
   waterEntries,
   weighIns,
   workoutTemplates,
@@ -25,7 +29,8 @@ export const EXPORT_FORMAT = 1;
 
 /**
  * Everything belonging to the signed-in user, plus what their household shares (foods,
- * recipes, meal plan, shopping), as one JSON document. Secrets are never included.
+ * recipes, categories, units, meal plan and rules, shopping), as one JSON document.
+ * Secrets are never included.
  */
 export function exportRoutes() {
   const app = new Hono<AppEnv>();
@@ -53,6 +58,9 @@ export function exportRoutes() {
       planRows,
       purchaseRows,
       extraRows,
+      ruleRows,
+      unitRows,
+      categoryRows,
     ] = await Promise.all([
       db.select().from(activityTypes).where(own(activityTypes)),
       db.select().from(activitySessions).where(own(activitySessions)),
@@ -68,7 +76,17 @@ export function exportRoutes() {
       db.select().from(mealPlanEntries).where(shared(mealPlanEntries)),
       db.select().from(purchases).where(shared(purchases)),
       db.select().from(shoppingExtras).where(shared(shoppingExtras)),
+      db.select().from(mealPlanRules).where(shared(mealPlanRules)),
+      db.select().from(units).where(shared(units)),
+      db.select().from(categories).where(shared(categories)),
     ]);
+    const recipeIds = recipeRows.map((r) => r.id);
+    const recipeCategoryRows = recipeIds.length
+      ? await db
+          .select()
+          .from(recipeCategories)
+          .where(inArray(recipeCategories.recipeId, recipeIds))
+      : [];
 
     // Drop internal ownership columns; they only mean something on this server.
     const strip = <T extends Record<string, unknown>>(rows: T[]) =>
@@ -100,6 +118,10 @@ export function exportRoutes() {
         mealPlan: strip(planRows),
         purchases: strip(purchaseRows),
         shoppingExtras: strip(extraRows),
+        mealPlanRules: strip(ruleRows),
+        units: strip(unitRows),
+        categories: strip(categoryRows),
+        recipeCategories: recipeCategoryRows,
       },
       dashboard: strip(widgetRows),
     });
