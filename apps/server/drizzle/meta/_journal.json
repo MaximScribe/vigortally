@@ -50,6 +50,13 @@
       "when": 1795440541365,
       "tag": "0006_pairing",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795984299576,
+      "tag": "0007_plan_rules",
+      "breakpoints": true
     }
   ]
 }

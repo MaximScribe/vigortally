@@ -5,6 +5,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -12,6 +13,7 @@ import {
   pgEnum,
   pgTable,
   real,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -23,6 +25,7 @@ import type {
   Nutrients,
   Profile,
   Serving,
+  TagFilter,
   WorkoutExercise,
 } from '@vigortally/schema';
 
@@ -296,6 +299,47 @@ export const mealPlanEntries = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('meal_plan_household_date_idx').on(t.householdId, t.date)],
+);
+
+export const mealPlanRuleKindEnum = pgEnum('meal_plan_rule_kind', ['filter', 'fixed']);
+
+/**
+ * Recurring plan rules, one per weekday and meal. `filter` rules pick a recipe by tags and
+ * categories; `fixed` rules rotate through a list of recipes week by week. Rules only turn
+ * into plan entries when they are applied (see lib/mealRules.ts).
+ */
+export const mealPlanRules = pgTable(
+  'meal_plan_rules',
+  {
+    id: uuid().primaryKey(),
+    householdId: householdOwned(),
+    /** 1 = Monday … 7 = Sunday. */
+    dayOfWeek: smallint().notNull(),
+    meal: mealEnum().notNull(),
+    kind: mealPlanRuleKindEnum().notNull().default('filter'),
+    tagFilter: jsonb()
+      .$type<TagFilter>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    categoryIds: jsonb()
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** The rotation for `fixed` rules. */
+    recipeIds: jsonb()
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Null uses the recipe's own servings. */
+    servings: real(),
+    active: boolean().notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('meal_plan_rules_slot_unique').on(t.householdId, t.dayOfWeek, t.meal),
+    check('meal_plan_rules_day_of_week_check', sql`${t.dayOfWeek} between 1 and 7`),
+  ],
 );
 
 /** Items ticked off the shopping list. Together with the diary they give assumed stock. */

@@ -15,8 +15,13 @@ import type {
   Food,
   FoodInput,
   LoginInput,
+  ApplyRulesInput,
+  ApplyRulesResult,
   MealPlanEntry,
   MealPlanEntryInput,
+  MealPlanRule,
+  MealPlanRuleInput,
+  PlanItem,
   PurchaseInput,
   Recipe,
   RecipeInput,
@@ -177,6 +182,16 @@ export function createApiClient(options: HttpOptions) {
       save: (input: MealPlanEntryInput) =>
         request<MealPlanEntry>('PUT', `/meal-plan/${input.id}`, input),
       remove: (id: string) => request<null>('DELETE', `/meal-plan/${id}`),
+      /** Stored entries plus suggestions from recurring rules; writes nothing. */
+      preview: (from: string, to: string) =>
+        request<PlanItem[]>('GET', '/meal-plan/preview', undefined, { from, to }),
+      rules: () => request<MealPlanRule[]>('GET', '/meal-plan/rules'),
+      saveRule: (input: MealPlanRuleInput) =>
+        request<MealPlanRule>('PUT', `/meal-plan/rules/${input.id}`, input),
+      removeRule: (id: string) => request<null>('DELETE', `/meal-plan/rules/${id}`),
+      /** Writes rule suggestions into free slots (default: the next 28 days). */
+      applyRules: (input: ApplyRulesInput = {}) =>
+        request<ApplyRulesResult>('POST', '/meal-plan/apply-rules', input),
     },
 
     shopping: {

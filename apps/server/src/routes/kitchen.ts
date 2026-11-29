@@ -9,7 +9,6 @@ import {
   type StockEvent,
 } from '@vigortally/core';
 import {
-  id as idSchema,
   importRecipeInput,
   isoDate,
   mealPlanEntryInput,
@@ -21,7 +20,7 @@ import {
   type ShoppingList,
 } from '@vigortally/schema';
 import { and, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../context';
 import type { Database } from '../db/client';
@@ -35,17 +34,13 @@ import {
   users,
 } from '../db/schema';
 import { fail, notFound } from '../http/errors';
+import { pathId } from '../http/params';
 import { readBody, readQuery } from '../http/validate';
+import { listPlanEntries } from '../lib/kitchenData';
 import { fetchRecipe, isAllowedUrl } from '../lib/recipeImport';
 import type { RecipeResolver } from './nutrition';
 
 type RecipeRow = typeof recipes.$inferSelect;
-
-function pathId(c: Context): string {
-  const result = idSchema.safeParse(c.req.param('id'));
-  if (!result.success) notFound();
-  return result.data;
-}
 
 /** Adds nutrition per serving, using the household's foods. */
 async function withNutrition(db: Database, rows: RecipeRow[]): Promise<Recipe[]> {
@@ -189,27 +184,7 @@ export function kitchenRoutes() {
 
   app.get('/meal-plan', async (c) => {
     const q = readQuery(c, z.object({ from: isoDate, to: isoDate }));
-    const rows = await c.var.db
-      .select({ entry: mealPlanEntries, recipeName: recipes.name })
-      .from(mealPlanEntries)
-      .innerJoin(recipes, eq(recipes.id, mealPlanEntries.recipeId))
-      .where(
-        and(
-          eq(mealPlanEntries.householdId, c.var.user.householdId),
-          gte(mealPlanEntries.date, q.from),
-          lte(mealPlanEntries.date, q.to),
-        ),
-      )
-      .orderBy(mealPlanEntries.date, mealPlanEntries.createdAt);
-    const result: MealPlanEntry[] = rows.map(({ entry, recipeName }) => ({
-      id: entry.id,
-      date: entry.date,
-      meal: entry.meal,
-      recipeId: entry.recipeId,
-      servings: entry.servings,
-      recipeName,
-    }));
-    return c.json(result);
+    return c.json(await listPlanEntries(c.var.db, c.var.user.householdId, q.from, q.to));
   });
 
   app.put('/meal-plan/:id', async (c) => {

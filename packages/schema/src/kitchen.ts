@@ -44,6 +44,82 @@ export type MealPlanEntryInput = z.infer<typeof mealPlanEntryInput>;
 export const mealPlanEntry = mealPlanEntryInput.extend({ recipeName: z.string() });
 export type MealPlanEntry = z.infer<typeof mealPlanEntry>;
 
+// ---- recurring plan rules ---------------------------------------------------------------
+
+const ruleTag = z.string().trim().min(1).max(30);
+
+/**
+ * Tag conditions of a `filter` rule, compared case-insensitively: the recipe has every tag
+ * in `all`, at least one in `any` (when `any` isn't empty) and none in `none`.
+ */
+export const tagFilter = z.object({
+  all: z.array(ruleTag).max(20).default([]),
+  any: z.array(ruleTag).max(20).default([]),
+  none: z.array(ruleTag).max(20).default([]),
+});
+export type TagFilter = z.infer<typeof tagFilter>;
+
+export const mealPlanRuleKind = z.enum(['filter', 'fixed']);
+export type MealPlanRuleKind = z.infer<typeof mealPlanRuleKind>;
+
+const mealPlanRuleFields = z.object({
+  id,
+  /** 1 = Monday … 7 = Sunday. */
+  dayOfWeek: z.number().int().min(1).max(7),
+  meal,
+  /** `filter` picks a matching recipe; `fixed` rotates through `recipeIds` week by week. */
+  kind: mealPlanRuleKind.default('filter'),
+  tagFilter: tagFilter.prefault({}),
+  /** Recipe must be in at least one of these categories (empty = any category). */
+  categoryIds: z.array(id).max(50).default([]),
+  /** The rotation for `fixed` rules, in order. */
+  recipeIds: z.array(id).max(50).default([]),
+  /** Servings to plan; null uses the recipe's own servings. */
+  servings: z.number().positive().max(100).nullable().default(null),
+  active: z.boolean().default(true),
+});
+
+export const mealPlanRuleInput = mealPlanRuleFields.refine(
+  (rule) => rule.kind !== 'fixed' || rule.recipeIds.length > 0,
+  { message: 'A fixed rule needs at least one recipe', path: ['recipeIds'] },
+);
+export type MealPlanRuleInput = z.input<typeof mealPlanRuleInput>;
+export const mealPlanRule = mealPlanRuleFields;
+export type MealPlanRule = z.infer<typeof mealPlanRule>;
+
+/** An item of the virtual plan: a stored entry or a suggestion from a rule. */
+export const planItem = mealPlanEntry.extend({
+  source: z.enum(['entry', 'rule']),
+  /** The rule that suggested it; null for stored entries. */
+  ruleId: id.nullable(),
+});
+export type PlanItem = z.infer<typeof planItem>;
+
+export const applyRulesInput = z.object({
+  /** First day to fill; defaults to today. */
+  from: isoDate.optional(),
+  /** Day after the last one to fill (exclusive); defaults to 28 days after `from`. */
+  until: isoDate.optional(),
+  /** Report what would be created without writing anything. */
+  dryRun: z.boolean().default(false),
+});
+export type ApplyRulesInput = z.input<typeof applyRulesInput>;
+
+export const applyRulesResult = z.object({
+  from: isoDate,
+  until: isoDate,
+  dryRun: z.boolean(),
+  /** Entries written (or that would be written on a dry run). */
+  created: z.number().int(),
+  /** Slots left alone because they already have an entry. */
+  skipped: z.number().int(),
+  /** Slots with an active rule but no matching recipe. */
+  unfilled: z.array(z.object({ date: isoDate, meal, ruleId: id })),
+  /** The new entries, grouped by day. */
+  days: z.array(z.object({ date: isoDate, entries: z.array(planItem) })),
+});
+export type ApplyRulesResult = z.infer<typeof applyRulesResult>;
+
 /** Ticking an item off the shopping list records a purchase. */
 export const purchaseInput = z.object({
   id,
