@@ -50,7 +50,24 @@ On desktop, the bottom bar becomes a sidebar. The side menu covers the whole scr
 - **Macro ring**: a donut of where today's calories came from, with calories eaten and left in the middle and a labelled bar per macro. The colours were checked to be distinguishable with colour blindness.
 - **Food diary** by meal. You can search your household's foods or pick a recent one. Barcodes are looked up on [Open Food Facts](https://world.openfoodfacts.org/) through your server and cached there. You can also quick-add calories and macros, or create a food. Each entry stores a snapshot of its nutrients, so editing a food later never changes your history.
 - **Water** with one-tap buttons, and **weigh-ins** (one per day) next to your intake.
-- Daily targets for calories, protein, carbs, fat and water, set under Profile & goals.
+- **Daily targets** for calories, protein, carbs, fat and water:
+  - A new account is asked a few questions first: sex (for the energy formula, with "prefer not to say"), birth year, height, current weight, goal (lose, maintain or gain), goal weight, weekly pace and activity level. The answers can be skipped.
+  - VigorTally calculates the targets from the answers and shows how long reaching the goal weight should take. The current weight becomes the first weigh-in.
+  - **Profile & goals** has **Recalculate targets** for later, and every number can be changed by hand.
+
+  <details>
+  <summary>How the targets are calculated</summary>
+
+  - **Resting energy:** the Mifflin-St Jeor formula. "Prefer not to say" uses the average of the male and female versions.
+  - **Daily energy:** resting energy times an activity factor, from 1.2 (mostly sitting) to 1.9 (extremely active).
+  - **Goal:** about 7700 kcal per kg of body weight, spread over the week, so 0.5 kg a week is about 550 kcal a day. Calories never go below your resting energy or 1200 kcal.
+  - **Protein:** 2.0 g per kg of goal weight when losing, 1.8 g per kg when gaining, 1.6 g per kg when maintaining.
+  - **Fat:** 25 % of calories (at least 0.6 g per kg). Carbs make up the rest.
+  - **Water:** 35 ml per kg.
+
+  These are estimates to start from, not medical advice.
+
+  </details>
 
 ### 🍳 Kitchen (pull-down panel in Nutrition)
 
