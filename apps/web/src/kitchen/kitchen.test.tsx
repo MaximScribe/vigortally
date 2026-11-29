@@ -134,6 +134,7 @@ test('editing an imported recipe keeps its amounts, stated nutrition and times',
     prepMinutes: 10,
     cookMinutes: 20,
     totalMinutes: 30,
+    categoryIds: [],
     nutritionPerServing: { kcal: 620, protein: 42, carbs: 60, fat: 21 },
     nutritionComplete: true,
   };

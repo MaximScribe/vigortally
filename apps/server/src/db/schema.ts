@@ -12,6 +12,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
   smallint,
   text,
@@ -288,6 +289,36 @@ export const recipes = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('recipes_household_idx').on(t.householdId)],
+);
+
+/** Recipe categories ("Mealprep", "Breakfast"). Rules can filter on them; tags stay free-form. */
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid().primaryKey(),
+    householdId: householdOwned(),
+    name: text().notNull(),
+    /** `#rrggbb`, or null for the default colour. */
+    colour: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('categories_household_name_unique').on(t.householdId, sql`lower(${t.name})`)],
+);
+
+export const recipeCategories = pgTable(
+  'recipe_categories',
+  {
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    categoryId: uuid()
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.recipeId, t.categoryId] }),
+    index('recipe_categories_category_idx').on(t.categoryId),
+  ],
 );
 
 /** Units for ingredient amounts ("tbsp"). Names are unique per household, ignoring case. */

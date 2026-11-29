@@ -2,9 +2,10 @@
 import { recipeNutrition, resolveGrams, type GramLookup } from '@vigortally/core';
 import type { Recipe, recipeInput } from '@vigortally/schema';
 import type { z } from 'zod';
+import { eq } from 'drizzle-orm';
 import type { Database } from '../db/client';
-import type { recipes } from '../db/schema';
-import { loadFoodData } from './kitchenData';
+import { recipeCategories, recipes } from '../db/schema';
+import { loadFoodData, loadRecipeCategories } from './kitchenData';
 
 export type RecipeRow = typeof recipes.$inferSelect;
 
@@ -15,7 +16,14 @@ export async function withNutrition(
   rows: RecipeRow[],
 ): Promise<Recipe[]> {
   const foodIds = rows.flatMap((r) => r.ingredients.flatMap((i) => (i.foodId ? [i.foodId] : [])));
-  const { per100g, grams } = await loadFoodData(db, householdId, foodIds);
+  const [{ per100g, grams }, categoryIds] = await Promise.all([
+    loadFoodData(db, householdId, foodIds),
+    loadRecipeCategories(
+      db,
+      householdId,
+      rows.map((r) => r.id),
+    ),
+  ]);
   return rows.map((row) => {
     const ingredients = row.ingredients.map((i) => ({
       ...i,
@@ -41,6 +49,7 @@ export async function withNutrition(
       prepMinutes: row.prepMinutes,
       cookMinutes: row.cookMinutes,
       totalMinutes: row.totalMinutes,
+      categoryIds: categoryIds.get(row.id) ?? [],
       // A stated value wins: the recipe's nutrition is then known, whatever is linked.
       nutritionPerServing: row.nutritionOverride ?? nutrition.perServing,
       nutritionComplete: row.nutritionOverride != null || nutrition.complete,
@@ -93,4 +102,38 @@ export function recipeColumns(input: ParsedRecipe) {
     },
     update: { ...always, ...given },
   };
+}
+
+/**
+ * Inserts or updates a recipe and, when `categoryIds` is given, replaces its categories.
+ * Call inside a transaction. Returns undefined when the id belongs to another household.
+ * Referenced units and categories must already be checked.
+ */
+export async function writeRecipe(
+  tx: Database,
+  householdId: string,
+  userId: string,
+  input: ParsedRecipe,
+): Promise<RecipeRow | undefined> {
+  const columns = recipeColumns(input);
+  const [row] = await tx
+    .insert(recipes)
+    .values({ id: input.id, householdId, createdBy: userId, ...columns.insert })
+    .onConflictDoUpdate({
+      target: recipes.id,
+      set: { ...columns.update, updatedAt: new Date() },
+      setWhere: eq(recipes.householdId, householdId),
+    })
+    .returning();
+  if (!row) return undefined;
+  if (input.categoryIds !== undefined) {
+    await tx.delete(recipeCategories).where(eq(recipeCategories.recipeId, row.id));
+    const unique = [...new Set(input.categoryIds)];
+    if (unique.length > 0) {
+      await tx
+        .insert(recipeCategories)
+        .values(unique.map((categoryId) => ({ recipeId: row.id, categoryId })));
+    }
+  }
+  return row;
 }

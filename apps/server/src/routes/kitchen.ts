@@ -33,8 +33,8 @@ import {
 import { fail, notFound } from '../http/errors';
 import { pathId } from '../http/params';
 import { readBody, readQuery } from '../http/validate';
-import { listPlanEntries, loadFoodData, unknownUnits } from '../lib/kitchenData';
-import { recipeColumns, scaledIngredients, withNutrition } from '../lib/recipes';
+import { listPlanEntries, loadFoodData, unknownCategories, unknownUnits } from '../lib/kitchenData';
+import { scaledIngredients, withNutrition, writeRecipe } from '../lib/recipes';
 import { fetchRecipe, isAllowedUrl } from '../lib/recipeImport';
 import type { RecipeResolver } from './nutrition';
 
@@ -84,16 +84,17 @@ export function kitchenRoutes() {
     if (missingUnits.length > 0) {
       fail(400, 'unknown_unit', `Unit not found: ${missingUnits.join(', ')}`);
     }
-    const columns = recipeColumns(input);
-    const [row] = await c.var.db
-      .insert(recipes)
-      .values({ id, householdId, createdBy: c.var.user.id, ...columns.insert })
-      .onConflictDoUpdate({
-        target: recipes.id,
-        set: { ...columns.update, updatedAt: new Date() },
-        setWhere: eq(recipes.householdId, householdId),
-      })
-      .returning();
+    const missingCategories = await unknownCategories(
+      c.var.db,
+      householdId,
+      input.categoryIds ?? [],
+    );
+    if (missingCategories.length > 0) {
+      fail(400, 'unknown_category', `Category not found: ${missingCategories.join(', ')}`);
+    }
+    const row = await c.var.db.transaction((tx) =>
+      writeRecipe(tx, householdId, c.var.user.id, input),
+    );
     if (!row) fail(409, 'id_conflict');
     const [recipe] = await withNutrition(c.var.db, c.var.user.householdId, [row]);
     return c.json(recipe);

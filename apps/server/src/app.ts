@@ -6,6 +6,7 @@ import { API_VERSION, APP_NAME, SERVER_VERSION } from './meta';
 import { requireAuth } from './auth/middleware';
 import { activityRoutes } from './routes/activities';
 import { authRoutes } from './routes/auth';
+import { categoryRoutes } from './routes/categories';
 import { deviceRoutes } from './routes/devices';
 import { exportRoutes } from './routes/export';
 import { kitchenRoutes, resolveRecipe } from './routes/kitchen';
@@ -72,6 +73,7 @@ export function createApp(deps: AppDeps) {
   api.route('/', nutritionRoutes(resolveRecipe));
   api.route('/', mealPlanRuleRoutes());
   api.route('/', unitRoutes());
+  api.route('/', categoryRoutes());
   api.route('/', kitchenRoutes());
   api.route('/', statsRoutes());
   api.route('/', deviceRoutes());

@@ -17,6 +17,8 @@ import type {
   LoginInput,
   ApplyRulesInput,
   ApplyRulesResult,
+  Category,
+  CategoryInput,
   MealPlanEntry,
   MealPlanEntryInput,
   MealPlanRule,
@@ -194,6 +196,12 @@ export function createApiClient(options: HttpOptions) {
       /** Writes rule suggestions into free slots (default: the next 28 days). */
       applyRules: (input: ApplyRulesInput = {}) =>
         request<ApplyRulesResult>('POST', '/meal-plan/apply-rules', input),
+    },
+
+    categories: {
+      list: () => request<Category[]>('GET', '/categories'),
+      save: (input: CategoryInput) => request<Category>('PUT', `/categories/${input.id}`, input),
+      remove: (id: string) => request<null>('DELETE', `/categories/${id}`),
     },
 
     units: {

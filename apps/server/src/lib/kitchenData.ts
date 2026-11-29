@@ -10,7 +10,15 @@ import {
 } from '@vigortally/schema';
 import { and, count, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { Database } from '../db/client';
-import { foods, mealPlanEntries, mealPlanRules, recipes, units } from '../db/schema';
+import {
+  categories,
+  foods,
+  mealPlanEntries,
+  mealPlanRules,
+  recipeCategories,
+  recipes,
+  units,
+} from '../db/schema';
 import type { RuleRecipe } from './mealRules';
 
 type RuleRow = typeof mealPlanRules.$inferSelect;
@@ -49,7 +57,43 @@ export async function loadRuleRecipes(db: Database, householdId: string): Promis
     })
     .from(recipes)
     .where(eq(recipes.householdId, householdId));
-  return rows.map((r) => ({ ...r, categoryIds: [] }));
+  const byRecipe = await loadRecipeCategories(db, householdId);
+  return rows.map((r) => ({ ...r, categoryIds: byRecipe.get(r.id) ?? [] }));
+}
+
+/** Category ids per recipe, for `recipeIds` or (without it) every recipe of the household. */
+export async function loadRecipeCategories(
+  db: Database,
+  householdId: string,
+  recipeIds?: readonly string[],
+): Promise<Map<string, string[]>> {
+  if (recipeIds && recipeIds.length === 0) return new Map();
+  const rows = await db
+    .select({ recipeId: recipeCategories.recipeId, categoryId: recipeCategories.categoryId })
+    .from(recipeCategories)
+    .innerJoin(categories, eq(categories.id, recipeCategories.categoryId))
+    .where(
+      and(
+        eq(categories.householdId, householdId),
+        recipeIds ? inArray(recipeCategories.recipeId, [...recipeIds]) : undefined,
+      ),
+    )
+    .orderBy(categories.name);
+  const map = new Map<string, string[]>();
+  for (const r of rows) map.set(r.recipeId, [...(map.get(r.recipeId) ?? []), r.categoryId]);
+  return map;
+}
+
+/** Ids from `ids` that aren't categories of the household. */
+export async function unknownCategories(db: Database, householdId: string, ids: readonly string[]) {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(eq(categories.householdId, householdId), inArray(categories.id, unique)));
+  const known = new Set(rows.map((r) => r.id));
+  return unique.filter((id) => !known.has(id));
 }
 
 /** Stored plan entries between `from` and `to` (inclusive), with the recipe name. */

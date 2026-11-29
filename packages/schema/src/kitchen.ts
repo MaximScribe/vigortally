@@ -25,6 +25,20 @@ export const recipeIngredient = ingredient.extend({
 });
 export type RecipeIngredient = z.infer<typeof recipeIngredient>;
 
+/** A recipe category, shared by the household. Plan rules can filter on categories. */
+export const categoryInput = z.object({
+  id,
+  name: z.string().trim().min(1).max(60),
+  colour: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #3a95e9')
+    .nullable()
+    .default(null),
+});
+export type CategoryInput = z.input<typeof categoryInput>;
+export const category = categoryInput;
+export type Category = z.infer<typeof category>;
+
 /** A unit for ingredient amounts, shared by the household. */
 export const unitInput = z.object({
   id,
@@ -58,6 +72,8 @@ export const recipeInput = z.object({
   prepMinutes: minutes.nullable().optional(),
   cookMinutes: minutes.nullable().optional(),
   totalMinutes: minutes.nullable().optional(),
+  /** Categories of the household. Left out, the stored ones stay; [] removes all. */
+  categoryIds: z.array(id).max(50).optional(),
 });
 export type RecipeInput = z.input<typeof recipeInput>;
 
@@ -68,6 +84,7 @@ export const recipe = recipeInput.extend({
   prepMinutes: minutes.nullable(),
   cookMinutes: minutes.nullable(),
   totalMinutes: minutes.nullable(),
+  categoryIds: z.array(id),
   /** Per serving: the override if set, else from linked ingredients. */
   nutritionPerServing: nutrients,
   /** False when some ingredients are not linked to a food or have no amount (and no override). */

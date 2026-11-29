@@ -22,7 +22,13 @@ import { mealPlanEntries, mealPlanRules, recipes } from '../db/schema';
 import { fail } from '../http/errors';
 import { pathId } from '../http/params';
 import { readBody, readQuery } from '../http/validate';
-import { listPlanEntries, loadRuleRecipes, loadRules, ruleFromRow } from '../lib/kitchenData';
+import {
+  listPlanEntries,
+  loadRuleRecipes,
+  loadRules,
+  ruleFromRow,
+  unknownCategories,
+} from '../lib/kitchenData';
 import { lastDayBefore, planFromRules } from '../lib/mealRules';
 
 /** Longest range preview and apply-rules accept, in days. */
@@ -82,6 +88,10 @@ export function mealPlanRuleRoutes() {
 
     const missing = await unknownRecipes(db, householdId, input.recipeIds);
     if (missing.length > 0) fail(400, 'unknown_recipe', `Recipe not found: ${missing.join(', ')}`);
+    const missingCategories = await unknownCategories(db, householdId, input.categoryIds);
+    if (missingCategories.length > 0) {
+      fail(400, 'unknown_category', `Category not found: ${missingCategories.join(', ')}`);
+    }
     const [other] = await db
       .select({ id: mealPlanRules.id })
       .from(mealPlanRules)
