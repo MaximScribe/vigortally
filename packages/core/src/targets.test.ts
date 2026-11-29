@@ -7,6 +7,7 @@ import {
   goalFor,
   restingEnergy,
 } from './targets';
+import { displayPace } from './units';
 
 describe('calculateTargets', () => {
   test('losing weight at a moderate pace', () => {
@@ -118,6 +119,12 @@ describe('helpers', () => {
     expect(goalFor(80, 75)).toBe('lose');
     expect(goalFor(80, 80.3)).toBe('maintain');
     expect(goalFor(65, 70)).toBe('gain');
+  });
+
+  test('paces keep quarter kilograms', () => {
+    expect(displayPace(0.25, 'metric')).toEqual({ value: 0.25, unit: 'kg' });
+    expect(displayPace(0.75, 'metric')).toEqual({ value: 0.75, unit: 'kg' });
+    expect(displayPace(0.5, 'imperial')).toEqual({ value: 1.1, unit: 'lb' });
   });
 
   test('feet and inches round-trip', () => {
