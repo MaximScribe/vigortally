@@ -19,6 +19,8 @@ import type {
   ApplyRulesResult,
   Category,
   CategoryInput,
+  MealieImport,
+  MealieImportResult,
   MealPlanEntry,
   MealPlanEntryInput,
   MealPlanRule,
@@ -221,6 +223,11 @@ export function createApiClient(options: HttpOptions) {
         request<ShoppingExtra>('PUT', `/shopping-extras/${input.id}`, input),
       removeExtra: (id: string) => request<null>('DELETE', `/shopping-extras/${id}`),
       clearDoneExtras: () => request<null>('DELETE', '/shopping-extras'),
+    },
+
+    import: {
+      /** Bulk import of a converted Mealie export; safe to repeat (upserts by id). */
+      mealie: (input: MealieImport) => request<MealieImportResult>('POST', '/import/mealie', input),
     },
 
     devices: {

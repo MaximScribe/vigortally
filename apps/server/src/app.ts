@@ -9,6 +9,7 @@ import { authRoutes } from './routes/auth';
 import { categoryRoutes } from './routes/categories';
 import { deviceRoutes } from './routes/devices';
 import { exportRoutes } from './routes/export';
+import { importRoutes } from './routes/importMealie';
 import { kitchenRoutes, resolveRecipe } from './routes/kitchen';
 import { mealPlanRuleRoutes } from './routes/mealPlanRules';
 import { unitRoutes } from './routes/units';
@@ -64,7 +65,15 @@ export function createApp(deps: AppDeps) {
       name: APP_NAME,
       version: SERVER_VERSION,
       apiVersion: API_VERSION,
-      features: ['pairing', 'barcode-lookup', 'recipe-import'],
+      features: [
+        'pairing',
+        'barcode-lookup',
+        'recipe-import',
+        'meal-plan-rules',
+        'recipe-categories',
+        'ingredient-units',
+        'mealie-import',
+      ],
     }),
   );
 
@@ -78,6 +87,7 @@ export function createApp(deps: AppDeps) {
   api.route('/', statsRoutes());
   api.route('/', deviceRoutes());
   api.route('/', exportRoutes());
+  api.route('/', importRoutes());
 
   // Hono ignores notFound() on mounted sub-apps, so unknown API paths use a catch-all.
   // Registered last so it never shadows real routes.
